@@ -226,6 +226,20 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
         last[s["platform"]] = s
     links = build_links(episodes, news, threshold)
     external = read_jsonl(Path(external_path))
+    # 库外候选不得与已入库新闻重复（标题归一化后相同或 bigram 高度重合）
+    def ntitle(t):
+        return "".join(str(t).split())
+    in_titles = {ntitle(n["title"]) for n in news}
+    in_bgs = [bigrams(n["title"]) for n in news]
+    kept_external = []
+    for e in external:
+        if ntitle(e["title"]) in in_titles:
+            continue
+        B = bigrams(e["title"])
+        if any((len(A & B) / min(len(A), len(B))) >= 0.85 for A in in_bgs if A and B):
+            continue
+        kept_external.append(e)
+    external = kept_external
     # 库外候选：不要求入库，只要内容属性（概念/标签/标题）相似即可
     combined = news + external
     all_sim = build_similar(combined, data.get("keywords", {}), top_n=20) if external else {}
