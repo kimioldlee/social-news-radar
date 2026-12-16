@@ -220,6 +220,17 @@ FOCUS_FLUFF = (
     "穿袜子睡觉", "入睡快", "多睡32分钟", "医生建议最近",
     "分期晶体植入", "摘镜难", "双眼度数相差", "育人阵地",
     "搬进宿舍楼", "五育组合拳",
+    # 12-16 更新后的暖闻 / 机构宣传 / 健康科普 / 政务成果 / 国际与军队宣传
+    "金盾网络纠纷调解中心", "防滑利器", "冰爪卖爆", "切勿心存侥幸",
+    "财产全留给邻居", "护士上门", "上门为特殊患者", "防跌倒趣味训练",
+    "志愿守护暖人心", "保障患者就医之路", "绿色通道", "停课不停学",
+    "快检课堂", "泪洒展厅", "温暖短信", "搀扶老人", "帮老人抬推车",
+    "泥巴、冰渣", "原研新药", "胰腺癌", "防患未", "警惕这些行为", "晕碳",
+    "夯实责任", "守好出行", "穿透表象", "定性问题探析", "通胀升温",
+    "购房意愿", "耶路撒冷", "专家解读", "压实生产经营单位", "湾区社保通",
+    "调查失业率", "拧紧工业水污染", "中国式现代化之道", "镶钻假肢",
+    "改进调研作风", "练兵提", "AI考官", "坚实屏障", "带500份餐食",
+    "全覆盖排查", "名寄宿学生无伤亡",
 )
 
 # 「栏目更新」兜底稿的正向准入特征：没有具体人物、事件或结构性问题的稿一律不要
@@ -657,7 +668,13 @@ def parse_link_list(body, source):
         if date_pat:
             m = re.search(date_pat, href)
             if m and len(m.groups()) >= 3:
-                date = "{}-{}-{}".format(m.group(1), m.group(2), m.group(3))
+                # URL 里的数字段未必是日期（栏目/ID 也会形似 /2026-12/57/），必须校验
+                try:
+                    yy, mm, dd = (int(m.group(i)) for i in (1, 2, 3))
+                    datetime(yy, mm, dd)
+                    date = "{:04d}-{:02d}-{:02d}".format(yy, mm, dd)
+                except (ValueError, TypeError):
+                    date = ""
         if not date:
             date = date_from_relative(tail)
         # 名单批量源多从首页取链接，URL/邻近文本常无发布日期；如实标注，避免被当成当日发布
@@ -943,7 +960,13 @@ def all_items(data, apply_focus=True):
     crawled = [dict(x, bucket="实时抓取") for x in data.get("crawled", [])]
     for y in crawled:
         y["topics"] = normalize_topics(y)
-    merged = [x for x in curated + crawled if within_window(x, cutoff)]
+    # apply_focus=False 用于 main() 去重后拆回写回：curated 是人工核过的样本库，
+    # 即使超出展示窗口也必须留在数据文件里；crawled 属于新闻流，过期才物理剔除。
+    # 展示层（apply_focus=True）仍对两类条目统一按窗口过滤。
+    if apply_focus:
+        merged = [x for x in curated + crawled if within_window(x, cutoff)]
+    else:
+        merged = curated + [x for x in crawled if within_window(x, cutoff)]
     policy = data.get("media_policy", {})
     if apply_focus:
         merged = [x for x in merged
