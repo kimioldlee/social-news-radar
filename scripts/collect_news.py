@@ -386,12 +386,39 @@ def is_positive_report(x):
     return any(k in t for k in POSITIVE_MARKERS) and not POSITIVE_EXEMPT.search(t)
 
 
+# 娱乐新闻剔除：演艺圈/明星/影视综艺/粉丝文化类不是目标；
+# 社会问题信号豁免层保护「AI演员被罚」「艺人被处置」「家暴诉离婚」等争议稿。
+ENTERTAINMENT_MARKERS = (
+    "明星", "艺人", "演员", "歌手", "偶像", "综艺", "选秀", "影视", "电影", "电视剧",
+    "票房", "演唱会", "音乐节", "粉丝", "爱豆", "出道", "通告", "八卦", "恋情",
+    "官宣", "分手", "红毯", "颁奖礼", "影帝", "影后", "导演", "制片", "剧组",
+    "杀青", "定档", "上映", "新专辑", "单曲", "春晚", "跨年", "晚会", "剧照",
+    "花絮", "片场", "客串", "代言人", "热播", "收视", "角色", "应援", "打榜",
+    "超话", "星光大赏", "品牌之夜", "乐享会", "银幕", "短剧",
+)
+ENTERTAINMENT_EXEMPT = re.compile(
+    r"(事故|纠纷|维权|调查|曝光|通报|回应|判决|获刑|刑拘|立案|遇难|身亡|死亡|失联|"
+    r"诈骗|造假|违规|违法|投诉|举报|退款|赔偿|拒赔|虐待|欺凌|猥亵|走私|欠薪|讨薪|"
+    r"争议|质疑|叫停|查处|处罚|整改|被指|涉嫌|反转|困境|网暴|偷拍|黑产|乱象|"
+    r"猫腻|起诉|索赔|开庭|罚款|侵权|盗图|抄袭|退货|下架|禁言|封号|道歉|致歉|"
+    r"被罚|威胁|处置|带货|虚假广告|套路|家暴|诉离婚|非亲生|赡养|赠与|重伤|持刀|"
+    r"判刑|溺亡|发声|抢劫|劫匪|国台办|陆委会)"
+)
+
+
+def is_entertainment_news(x):
+    t = x.get("title", "")
+    return any(k in t for k in ENTERTAINMENT_MARKERS) and not ENTERTAINMENT_EXEMPT.search(t)
+
+
 def is_social_focus(x):
-    """判定是否为社会民生强相关的事件报道；政务通知类、正面报道与软内容返回 False。"""
+    """判定是否为社会民生强相关的事件报道；政务通知、正面报道、娱乐新闻与软内容返回 False。"""
     if not FOCUS_ENABLED:
         return True
     t = x.get("title", "")
     if is_positive_report(x):
+        return False
+    if is_entertainment_news(x):
         return False
     if any(k in t for k in FOCUS_HARD):
         return False

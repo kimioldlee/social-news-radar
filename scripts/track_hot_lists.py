@@ -52,6 +52,31 @@ HEADERS = {
 SHORT_MINUTES = 120
 PLATFORMS = ("百度", "微博", "抖音", "知乎")
 
+# 娱乐新闻剔除：娱乐圈/明星/影视综艺/演出代言/粉丝文化类词条不属于观察目标。
+# 配「社会问题信号豁免」，避免把「AI演员被罚」「艺人被处置」等争议报道误删。
+ENT_MARKERS = (
+    "明星", "艺人", "演员", "歌手", "偶像", "综艺", "选秀", "影视", "电影", "电视剧",
+    "票房", "演唱会", "音乐节", "粉丝", "爱豆", "出道", "通告", "八卦", "恋情",
+    "官宣", "分手", "红毯", "颁奖礼", "影帝", "影后", "导演", "制片", "剧组",
+    "杀青", "定档", "上映", "新专辑", "单曲", "春晚", "跨年", "晚会", "剧照",
+    "花絮", "片场", "客串", "代言人", "热播", "收视", "角色", "CP", "应援",
+    "打榜", "超话", "星光大赏", "品牌之夜", "VIP之星", "乐享会", "银幕", "短剧",
+    "春季赛大名单", "全球品牌代言", "共赴", "年度好物", "可可妆", "冬日主角", "村驴",
+)
+ENT_EXEMPT = re.compile(
+    r"(事故|纠纷|维权|调查|曝光|通报|回应|判决|获刑|刑拘|立案|遇难|身亡|死亡|失联|"
+    r"诈骗|造假|违规|违法|投诉|举报|退款|赔偿|拒赔|虐待|欺凌|猥亵|走私|欠薪|讨薪|"
+    r"争议|质疑|叫停|查处|处罚|整改|被指|涉嫌|反转|困境|网暴|偷拍|黑产|乱象|"
+    r"猫腻|被坑|被骂|起诉|索赔|开庭|罚款|侵权|盗图|抄袭|退货|下架|禁言|封号|"
+    r"道歉|致歉|被罚|威胁|处置|带货|虚假广告|套路|家暴|诉离婚|非亲生|赡养|"
+    r"赠与|重伤|持刀|判刑|溺亡|发声|抢劫|劫匪|溺亡|成绩单|经济|高铁|试飞|暴雪|预警)"
+)
+
+
+def is_entertainment(title):
+    """娱乐/演艺/粉丝文化类词条，且不含社会问题信号时返回 True。"""
+    return any(k in title for k in ENT_MARKERS) and not ENT_EXEMPT.search(title)
+
 
 def now():
     return datetime.now(TZ)
@@ -251,9 +276,12 @@ def read_jsonl(path):
     return rows
 
 
-def report(out, html_path):
+def report(out, html_path, include_ent=False):
     snaps = read_jsonl(out / "snapshots.jsonl")
-    episodes = read_jsonl(out / "episodes.jsonl")
+    all_episodes = read_jsonl(out / "episodes.jsonl")
+    ent_removed = sum(1 for e in all_episodes if is_entertainment(e["title"]))
+    episodes = all_episodes if include_ent else [
+        e for e in all_episodes if not is_entertainment(e["title"])]
     state = load_json(out / "state.json", {})
     last = {}
     for s in snaps:
@@ -290,6 +318,7 @@ def report(out, html_path):
               .replace("__SPAN__", html.escape(span))
               .replace("__ONLIST__", str(len(state)))
               .replace("__SHORT__", str(len(episodes)))
+              .replace("__ENT__", "0" if include_ent else str(ent_removed))
               .replace("__BYPLAT__", html.escape(" · ".join(
                   "{}={}".format(k, byp.get(k, 0)) for k in PLATFORMS)))
               .replace("__PLATFORM_STATS__", plat_html)
@@ -313,7 +342,7 @@ header h1{font-size:23px;margin:0 0 6px}.sub{color:var(--muted);font-size:12px;m
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .stat b{display:block;font-size:24px;line-height:1.3;color:var(--blue)}
 .stat span{color:var(--muted);font-size:12px}
-.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 select,input[type=text]{border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:13px;background:#fff;color:var(--text)}
@@ -333,6 +362,7 @@ code{background:#eef2fb;border-radius:4px;padding:1px 5px;color:var(--blue)}
 <div class="kpi">
   <div class="stat"><b>__SHORT__</b><span>短命热搜累计（上界 &lt; 120 分钟）</span></div>
   <div class="stat"><b>__ONLIST__</b><span>当前在榜词条（状态表）</span></div>
+  <div class="stat"><b>__ENT__</b><span>已剔除娱乐词条（累计）</span></div>
   <div class="stat"><b>__POLLS__</b><span>已完成轮询轮次</span></div>
 </div>
 <div class="stats">__PLATFORM_STATS__</div>
@@ -345,6 +375,7 @@ code{background:#eef2fb;border-radius:4px;padding:1px 5px;color:var(--blue)}
 <table id="tbl"><thead><tr><th>平台</th><th>词条</th><th>首次在榜</th><th>末次在榜</th><th>下撤检测</th><th>在榜上界(分)</th><th>在榜下界(分)</th><th>峰值排名</th><th>峰值热度</th></tr></thead>
 <tbody>__ROWS__</tbody></table></div>
 <div class="panel note">
+<b>娱乐剔除</b>：报告默认不展示娱乐圈/明星/影视综艺/演出代言/粉丝文化类词条（累计剔除数见 KPI），用 <code>--include-ent</code> 可查看全量；判定为「娱乐特征词 + 社会问题信号豁免」，因此「AI 演员被罚」「艺人被处置」这类争议报道不会被误删。<br>
 <b>判定口径</b>：轮询只能观测「最后一次在榜」与「下一次发现已下榜」，故在榜时长落在
 [末次在榜 − 首次在榜, 下撤检测 − 首次在榜] 区间内。以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」；
 轮询间隔越短，上界越接近真实时长。某平台抓取失败时跳过该轮状态对比，避免把「没抓到」误判为集体下撤。<br>
@@ -383,6 +414,8 @@ def main():
     ap.add_argument("--report", action="store_true", help="只生成报告")
     ap.add_argument("--loop", type=int, default=0, metavar="SECONDS",
                     help="循环轮询间隔秒数，如 600")
+    ap.add_argument("--include-ent", action="store_true",
+                    help="报告中包含娱乐词条（默认剔除）")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -392,16 +425,16 @@ def main():
         while True:
             try:
                 poll(out)
-                report(out, html_path)
+                report(out, html_path, args.include_ent)
             except Exception as e:
                 print("本轮异常：", str(e)[:100])
             time.sleep(args.loop)
     elif args.report and not args.once:
-        report(out, html_path)
+        report(out, html_path, args.include_ent)
     else:
         poll(out)
         if not args.poll or args.once:
-            report(out, html_path)
+            report(out, html_path, args.include_ent)
 
 
 if __name__ == "__main__":
