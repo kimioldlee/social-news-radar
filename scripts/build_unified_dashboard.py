@@ -31,6 +31,7 @@ import track_hot_lists as hl  # noqa: E402
 
 TZ = timezone(timedelta(hours=8))
 LINK_THRESHOLD = 0.30
+EXTERNAL_YEARS = 5  # 库外相似候选的时间范围（近 5 年）
 MIN_BIGRAM_HITS = 4
 
 
@@ -197,7 +198,7 @@ def build_similar(news, keywords, top_n=6):
 
 
 def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
-          external_path="similar_external.jsonl"):
+          external_path="similar_external.jsonl", external_years=EXTERNAL_YEARS):
     data = json.loads(Path(news_path).read_text(encoding="utf-8"))
     cn.KEYWORDS = data.get("keywords", {})
     cn.WINDOW_DAYS = (data.get("window") or {}).get("days", 30)
@@ -225,7 +226,12 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
     for s in snaps:
         last[s["platform"]] = s
     links = build_links(episodes, news, threshold)
-    external = read_jsonl(Path(external_path))
+    raw_external = read_jsonl(Path(external_path))
+    # 近 5 年范围（按年份比较，兼容只有年/月的日期）
+    min_year = datetime.now(TZ).year - int(external_years) + 1
+    external = [e for e in raw_external
+                if str(e.get("date", ""))[:4].isdigit() and int(str(e["date"])[:4]) >= min_year]
+    external_expired = len(raw_external) - len(external)
     # 库外候选不得与已入库新闻重复（标题归一化后相同或 bigram 高度重合）
     def ntitle(t):
         return "".join(str(t).split())
@@ -288,6 +294,8 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
         "external": external,
         "external_similar": external_similar,
         "same_event_reports": same_event_reports,
+        "external_years": int(external_years),
+        "external_expired": external_expired,
         "threshold": threshold,
     }
     blob = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
@@ -299,6 +307,8 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
         "similar_bases": sum(1 for v in payload["similar"].values() if v),
         "external_count": len(external),
         "external_bases": sum(1 for v in external_similar.values() if v),
+        "external_years": int(external_years),
+        "external_expired": external_expired,
         "polls": payload["hot"]["polls"], "out": str(out_path),
         "bytes": Path(out_path).stat().st_size,
     }
@@ -380,7 +390,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
 <b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
 <b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>概念归并 + 标签 IDF 降权 + 硬门槛</b>：把「薪资延迟 / 欠薪 / 发不出工资」等同义词归为同一概念，综合分 = 共同概念 50% + 标签 IDF 30% + 形态 5% + 标题 bigram 15%，且<b>必须有共同概念或标题 bigram ≥ 0.30</b>，纯标签匹配不再入选；卡片把共同概念放在相似依据首位。从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
-<b>库外候选</b>：相似新闻不限于已入库稿件。外部定向检索得到的报道写入 <code>similar_external.jsonl</code>（可显式声明概念属性），与库内新闻一起按同一套概念/标签/标题属性匹配，命中的以「库外候选」标注单独成块，不污染入库数据；<code>--external</code> 可指定候选池路径。<b>同题转载不算相似新闻</b>：显式 <code>event_id</code> 或标题 bigram ≥0.28 判为同一事件的不同媒体报道，从推荐中排除并折叠展示，bigram 也不再计入相似度打分。<br>
+<b>库外候选</b>：相似新闻不限于已入库稿件，时间范围为<b>近 <span id="extYears"></span> 年</b>（<code>--external-years</code> 可调，超期候选自动过滤）。外部定向检索得到的报道写入 <code>similar_external.jsonl</code>（可显式声明概念属性），与库内新闻一起按同一套概念/标签/标题属性匹配，命中的以「库外候选」标注单独成块，不污染入库数据；<code>--external</code> 可指定候选池路径。<b>同题转载不算相似新闻</b>：显式 <code>event_id</code> 或标题 bigram ≥0.28 判为同一事件的不同媒体报道，从推荐中排除并折叠展示，bigram 也不再计入相似度打分。<br>
 <b>统一剔除</b>：娱乐词条、正面报道、区县级融媒在两个流里各自过滤，融合页不重复放宽；娱乐词条累计剔除数见 KPI。<br>
 <b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
 </details>
@@ -402,7 +412,7 @@ function common(x){const q=$('q').value.trim().toLowerCase();const lv=$('fLevel'
   return true;}
 $('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+' 条（已剔娱乐 '+D.hot.ent_removed+'）· 事件关联 '+L.length+' 组｜生成 '+D.generated.replace('T',' ').slice(0,19)+'｜数据窗口 '+(D.window.label||'');
 $('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['事件关联',L.length],['已剔娱乐词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
-$('thr').textContent=D.threshold;
+$('thr').textContent=D.threshold;$('extYears').textContent=D.external_years||5;
 [...new Set(N.map(x=>x.form).filter(Boolean))].forEach(f=>{const o=document.createElement('option');o.textContent=f;$('fForm').appendChild(o);});
 Object.keys(D.keywords||{}).forEach(g=>{const c=document.createElement('span');c.className='chip';c.dataset.t=g;c.textContent=g;c.onclick=()=>{c.classList.toggle('on');TOPICS=new Set([...document.querySelectorAll('.chip.on')].map(y=>y.dataset.t));render();};$('chips').appendChild(c);});
 Object.keys(S).filter(k=>S[k].length).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=N[k].title.slice(0,42);$('fBase').appendChild(o);});
@@ -475,8 +485,10 @@ def main():
     ap.add_argument("--threshold", type=float, default=LINK_THRESHOLD)
     ap.add_argument("--external", default="similar_external.jsonl",
                     help="库外候选池 JSONL（由定向检索追加，不要求入库）")
+    ap.add_argument("--external-years", type=int, default=EXTERNAL_YEARS,
+                    help="库外候选时间范围（近 N 年，默认 5）")
     a = ap.parse_args()
-    r = build(a.news, Path(a.hot_dir), a.out, a.threshold, a.external)
+    r = build(a.news, Path(a.hot_dir), a.out, a.threshold, a.external, a.external_years)
     print("✓ 融合看板 → {} | 新闻 {} 条 · 短命热搜 {} 条（剔娱乐 {}）· 关联 {} 组 · {} 字节".format(
         r["out"], r["news"], r["hot"], r["ent_removed"], r["links"], r["bytes"]))
 
