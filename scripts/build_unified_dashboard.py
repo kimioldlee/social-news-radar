@@ -112,6 +112,13 @@ CLUE_CONCEPTS = {
     "教育负担": ("校服", "学生", "教师", "校园", "升学", "作业", "幼儿园", "补课", "收费"),
     "平台治理": ("热搜", "撤搜", "控评", "限流", "删帖", "禁言", "封号", "下架", "词条", "舆情"),
     "住房物业": ("物业", "业主", "违建", "扰民", "噪音", "拆迁", "补偿", "公租房", "烂尾"),
+    "诈骗黑产": ("诈骗", "碰瓷", "催款律师函", "电信网络诈骗", "投资骗局", "黑产", "偷拍",
+             "职业打假", "传销", "薅羊毛", "骗保", "杀猪盘", "虚假律师函", "冒充"),
+    "弱势救助": ("低保", "失能", "寻人", "摆摊", "八旬", "残疾人", "因病致贫", "五保", "孤寡"),
+    "食药安全": ("食品安全", "药品", "过期", "添加剂", "保健品", "召回", "抽检", "诺如",
+             "病死猪", "临期", "不合格"),
+    "交通出行": ("公交车", "地铁", "高铁", "出租车", "网约车", "客车", "骑行", "电动车",
+             "拼客", "宰客", "交通"),
 }
 CONCEPT_OF = {w: c for c, ws in CLUE_CONCEPTS.items() for w in ws}
 
@@ -141,6 +148,12 @@ def build_similar(news, keywords, top_n=6):
     def idf(t):
         return 1.0 if df[t] <= 10 else (0.6 if df[t] <= 30 else 0.25)
     clues = [clue_set(n["title"], keywords) for n in news]
+    cdf = {}
+    for ws, cs in clues:
+        for c in cs:
+            cdf[c] = cdf.get(c, 0) + 1
+    def cidf(c):
+        return 1.0 if cdf[c] <= 5 else (0.6 if cdf[c] <= 15 else 0.3)
     bgs = [bigrams(n["title"]) for n in news]
     out = {}
     for i, n in enumerate(news):
@@ -157,7 +170,8 @@ def build_similar(news, keywords, top_n=6):
             if not g and bs < 0.30:
                 continue
             ts = min(1.0, sum(idf(x) for x in t) / max(1, min(len(tags[i]), len(tags[j]))))
-            gs = len(g) / max(1, min(len(clues[i][1]), len(clues[j][1]))) if clues[i][1] and clues[j][1] else 0.0
+            # 概念也按文档频率降权：司法争议等宽概念不再轻松拿满分
+            gs = sum(cidf(x) for x in g) / max(1, min(len(clues[i][1]), len(clues[j][1]))) if clues[i][1] and clues[j][1] else 0.0
             if not g:
                 gs = 0.0
             s = 0.30 * ts + 0.50 * gs + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.15 * bs
