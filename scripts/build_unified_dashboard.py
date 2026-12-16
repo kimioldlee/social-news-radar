@@ -1,0 +1,309 @@
+# -*- coding: utf-8 -*-
+"""
+融合看板生成器：把「社会民生新闻」与「热榜下撤观察」合成一个单文件离线网页。
+
+用法（在工作区根目录）：
+    python social-news-radar/scripts/build_unified_dashboard.py
+可选：
+    --news news_data.json
+    --hot-dir hot_list_tracking
+    --out 民生热榜观察台.html
+    --threshold 0.30        事件关联阈值
+
+设计：
+  * 两个数据流各自沿用既有剔除口径（正面报道 / 娱乐新闻 / 区县级媒体），生成器只做统一展示
+  * 「事件关联视图」是融合的价值点：短命热搜词条 ↔ 新闻稿标题，中文 bigram 重叠系数匹配
+  * 单文件离线：数据内嵌 payload，双击可看；同源 http 下「刷新数据」会比对服务端快照自动重载
+"""
+import argparse
+import html as html_lib
+import importlib.util
+import json
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import collect_news as cn  # noqa: E402
+import track_hot_lists as hl  # noqa: E402
+
+TZ = timezone(timedelta(hours=8))
+LINK_THRESHOLD = 0.30
+MIN_BIGRAM_HITS = 4
+
+
+def esc(s):
+    return html_lib.escape(str(s if s is not None else ""))
+
+
+def read_jsonl(path):
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    return rows
+
+
+def bigrams(s):
+    s = re.sub(r"[\s#＃【】\[\]“”\"'：:·・,，。.!！?？|/\\、（）()\-]", "", str(s)).lower()
+    return {s[i:i + 2] for i in range(len(s) - 1)} if len(s) > 1 else {s}
+
+
+def similarity(a, b):
+    A, B = bigrams(a), bigrams(b)
+    if not A or not B:
+        return 0.0, 0
+    inter = A & B
+    return len(inter) / min(len(A), len(B)), len(inter)
+
+
+def build_links(episodes, news, threshold):
+    """短命热搜词条 ↔ 新闻稿标题：取每词得分最高的一条报道。"""
+    prepared = [(e, bigrams(e["title"])) for e in episodes if not hl.is_entertainment(e["title"])]
+    news_b = [(n, bigrams(n["title"])) for n in news]
+    links = []
+    for e, A in prepared:
+        best, best_score, best_hits = None, 0.0, 0
+        for n, B in news_b:
+            if not A or not B:
+                continue
+            inter = A & B
+            hits = len(inter)
+            score = hits / min(len(A), len(B))
+            if score > best_score:
+                best, best_score, best_hits = n, score, hits
+        if best and best_score >= threshold and best_hits >= MIN_BIGRAM_HITS:
+            links.append({
+                "hot_title": e["title"], "platform": e["platform"],
+                "detected_at": e["detected_at"], "duration_upper_min": e["duration_upper_min"],
+                "peak_rank": e["peak_rank"], "peak_hot": e["peak_hot"],
+                "hot_url": e.get("url", ""),
+                "news_title": best["title"], "news_date": best["date"],
+                "news_media": best["media"], "news_form": best["form"],
+                "news_url": best["url"], "news_topics": best.get("topics", []),
+                "news_media_level": best.get("media_level", ""),
+                "score": round(best_score, 2), "hits": best_hits,
+            })
+    return sorted(links, key=lambda x: (-x["score"], x["detected_at"]), reverse=False)
+
+
+def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD):
+    data = json.loads(Path(news_path).read_text(encoding="utf-8"))
+    cn.KEYWORDS = data.get("keywords", {})
+    cn.WINDOW_DAYS = (data.get("window") or {}).get("days", 30)
+    cn.FOCUS_ENABLED = True
+    policy = data.get("media_policy", {})
+    items = cn.all_items(data)
+    news = [{
+        "date": x.get("date", ""), "media": x.get("media", ""), "type": x.get("type", ""),
+        "column": x.get("column", ""), "form": x.get("form", ""), "title": x.get("title", ""),
+        "topics": x.get("topics", []), "url": x.get("url", ""), "note": x.get("note", ""),
+        "bucket": x.get("bucket", ""), "media_level": x.get("media_level", ""),
+        "dup_count": x.get("dup_count", 0),
+    } for x in items]
+    episodes = read_jsonl(hot_dir / "episodes.jsonl")
+    snaps = read_jsonl(hot_dir / "snapshots.jsonl")
+    state = {}
+    try:
+        state = json.loads((hot_dir / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    kept = [e for e in episodes if not hl.is_entertainment(e["title"])]
+    last = {}
+    for s in snaps:
+        last[s["platform"]] = s
+    links = build_links(episodes, news, threshold)
+    payload = {
+        "generated": datetime.now(TZ).isoformat(timespec="seconds"),
+        "news": news,
+        "keywords": data.get("keywords", {}),
+        "window": data.get("window", {}),
+        "updated": data.get("updated", ""),
+        "last_crawled": data.get("last_crawled", ""),
+        "hot": {
+            "episodes": kept,
+            "episodes_total": len(episodes),
+            "ent_removed": len(episodes) - len(kept),
+            "polls": len({s["ts"] for s in snaps}),
+            "state_count": len(state),
+            "last": last,
+            "span": (min((s["ts"] for s in snaps), default="")[:16].replace("T", " ")
+                     + " ~ " + max((s["ts"] for s in snaps), default="")[:16].replace("T", " ")),
+        },
+        "links": links,
+        "threshold": threshold,
+    }
+    blob = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
+    doc = HTML.replace("__PAYLOAD__", blob).replace("__THRESHOLD__", str(threshold))
+    Path(out_path).write_text(doc, encoding="utf-8")
+    return {
+        "news": len(news), "hot": len(kept), "ent_removed": len(episodes) - len(kept),
+        "links": len(links), "polls": payload["hot"]["polls"], "out": str(out_path),
+        "bytes": Path(out_path).stat().st_size,
+    }
+
+
+HTML = r"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>民生热榜观察台</title>
+<style>
+:root{--bg:#f6f8fc;--card:#fff;--line:#e3e9f5;--text:#1e2738;--muted:#7b8798;--blue:#2f5fe0;--orange:#e08a2f;--red:#d64545;--teal:#1f9a8a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:26px 20px 60px}
+h1{font-size:23px;margin:0 0 6px}.sub{color:var(--muted);font-size:12px;margin-bottom:16px}
+.kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat b{display:block;font-size:23px;line-height:1.3;color:var(--blue)}
+.stat span{color:var(--muted);font-size:11px}
+.tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:9px;padding:8px 16px;font-size:13px;cursor:pointer}
+.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin-bottom:14px}
+.toolbar{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+select,input[type=text],input[type=date]{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;background:#fff;color:var(--text)}
+input[type=text]{flex:1;min-width:180px}
+button{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--blue);color:var(--blue)}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--line);background:#fafbfe;color:var(--muted);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
+.chip.on{background:#eaf0ff;border-color:#b9ccff;color:var(--blue)}
+.count{color:var(--muted);font-size:12px;margin:12px 2px 8px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:12px 15px;display:grid;grid-template-columns:96px 1fr;gap:14px;margin-bottom:9px}
+.item:hover{border-color:#c9d6f5}
+.meta{font-size:12px;color:var(--muted);line-height:1.8}
+.badge{display:inline-block;border-radius:5px;padding:1px 7px;font-size:11px;font-weight:600;margin-bottom:3px}
+.b-官媒{background:#e8f0ff;color:var(--blue)}.b-融媒{background:#fff2e6;color:var(--orange)}
+.t{font-size:14px;color:var(--text);text-decoration:none;font-weight:600}.t:hover{color:var(--blue)}
+.tag{display:inline-block;background:#f1f5ff;color:var(--blue);border:1px solid #dbe5ff;border-radius:5px;padding:1px 7px;font-size:11px;margin:3px 5px 0 0}
+.desc{color:var(--muted);font-size:12px;margin-top:3px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:12px;background:#fafbfe}
+td.dur{color:var(--red);font-weight:600}td.t2 a{color:var(--text);text-decoration:none}td.t2 a:hover{color:var(--blue)}
+.linkcard{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:10px;padding:13px 16px;margin-bottom:10px}
+.linkcard .pair{display:grid;grid-template-columns:1fr 30px 1fr;gap:10px;align-items:center}
+.linkcard .side{font-size:13px}.linkcard .side a{color:var(--text);text-decoration:none}.linkcard .side a:hover{color:var(--blue)}
+.linkcard .lbl{font-size:11px;color:var(--muted);display:block;margin-bottom:3px}
+.linkcard .arrow{text-align:center;color:var(--teal);font-size:18px}
+.score{display:inline-block;background:#eaf7f5;color:var(--teal);border-radius:5px;padding:1px 7px;font-size:11px;margin-left:6px}
+.note{background:#fbfcff;color:var(--muted);font-size:12px;line-height:1.9}
+code{background:#eef2fb;border-radius:4px;padding:1px 5px;color:var(--blue)}
+.empty{text-align:center;color:var(--muted);padding:26px}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+</style></head><body><div class="wrap">
+<h1>民生热榜观察台</h1>
+<div class="sub" id="sub"></div>
+<div class="kpi" id="kpi"></div>
+<div class="tabs">
+  <button class="tab on" data-v="news">民生新闻</button>
+  <button class="tab" data-v="hot">热榜下撤</button>
+  <button class="tab" data-v="links">事件关联</button>
+</div>
+<div class="panel"><div class="toolbar">
+  <input type="text" id="q" placeholder="全局搜索：标题 / 媒体 / 词条…">
+  <select id="fDate"><option value="all">全部日期</option><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
+  <select id="fLevel"><option value="">全部媒体级别</option><option value="中央">中央级</option><option value="国家许可平台">国家许可平台</option><option value="省级">省级</option><option value="地市级">地市级</option><option value="区县级">区县级</option><option value="其他">其他</option></select>
+  <select id="fPlat"><option value="">全部平台</option><option>百度</option><option>微博</option><option>抖音</option><option>知乎</option></select>
+  <select id="fForm"><option value="">全部形态</option></select>
+  <button id="reset">重置</button>
+  <button id="refresh">⟳ 刷新数据</button>
+  <button class="primary" id="export">导出当前视图</button>
+  <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="auto" checked> 自动检测</label>
+</div><div class="chips" id="chips"></div></div>
+<div class="count" id="count"></div>
+<div id="view"></div>
+<details class="panel note"><summary>数据口径与方法</summary><br>
+<b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
+<b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
+<b>统一剔除</b>：娱乐词条、正面报道、区县级融媒在两个流里各自过滤，融合页不重复放宽；娱乐词条累计剔除数见 KPI。<br>
+<b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
+</details>
+</div>
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+const D=JSON.parse(document.getElementById('payload').textContent);
+const N=D.news,H=D.hot.episodes,L=D.links;
+let VIEW='news',TOPICS=new Set();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=D.updated||D.generated.slice(0,10);
+function shift(days){const d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-days);return d.toISOString().slice(0,10);}
+function dateOK(s){const dr=$('fDate').value;if(dr==='all')return true;return (s||'').slice(0,10)>=shift(parseInt(dr,10));}
+function common(x){const q=$('q').value.trim().toLowerCase();const lv=$('fLevel').value,pl=$('fPlat').value;
+  if(lv&&x.media_level!==lv)return false;
+  if(pl&&x.platform!==pl)return false;
+  if(q){const s=[x.title,x.media,x.column,x.note,(x.topics||[]).join(' ')].join(' ').toLowerCase();if(!s.includes(q))return false;}
+  return true;}
+$('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+' 条（已剔娱乐 '+D.hot.ent_removed+'）· 事件关联 '+L.length+' 组｜生成 '+D.generated.replace('T',' ').slice(0,19)+'｜数据窗口 '+(D.window.label||'');
+$('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['事件关联',L.length],['已剔娱乐词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
+$('thr').textContent=D.threshold;
+[...new Set(N.map(x=>x.form).filter(Boolean))].forEach(f=>{const o=document.createElement('option');o.textContent=f;$('fForm').appendChild(o);});
+Object.keys(D.keywords||{}).forEach(g=>{const c=document.createElement('span');c.className='chip';c.dataset.t=g;c.textContent=g;c.onclick=()=>{c.classList.toggle('on');TOPICS=new Set([...document.querySelectorAll('.chip.on')].map(y=>y.dataset.t));render();};$('chips').appendChild(c);});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(y=>y.classList.remove('on'));b.classList.add('on');VIEW=b.dataset.v;render();});
+['q','fDate','fLevel','fPlat','fForm'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',render));
+$('reset').onclick=()=>{$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fPlat').value='';$('fForm').value='';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));render();};
+function newsList(){
+  const arr=N.filter(x=>common(x)&&dateOK(x.date)&&(!$('fForm').value||x.form===$('fForm').value)
+    &&(TOPICS.size===0||[...TOPICS].every(t=>(x.topics||[]).includes(t))))
+    .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  $('count').textContent='民生新闻 '+arr.length+' 条 / 全部 '+N.length+' 条';
+  return arr.map(x=>'<div class="item"><div class="meta"><span class="badge b-'+esc(x.type)+'">'+esc(x.type)+'</span><br>'+esc(x.date)+'<br>'+esc(x.media)+(x.media_level?' <span class="tag">'+esc(x.media_level)+'</span>':'')+'</div><div><a class="t" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a><div class="meta">'+esc(x.column||'')+' · '+esc(x.form)+(x.bucket==='实时抓取'?' · 实时抓取':'')+'</div>'+(x.note?'<div class="desc">'+esc(x.note)+'</div>':'')+'<div>'+(x.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>').join('')||'<div class="empty">没有匹配的稿件</div>';
+}
+function hotList(){
+  const arr=H.filter(x=>common(x)&&dateOK(x.detected_at)).sort((a,b)=>(b.detected_at||'').localeCompare(a.detected_at||''));
+  $('count').textContent='短命热搜 '+arr.length+' 条 / 全部 '+H.length+' 条';
+  const rows=arr.map(x=>'<tr><td>'+esc(x.platform)+'</td><td class="t2">'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a>':esc(x.title))+'</td><td>'+esc(x.first_seen.slice(11,19))+'</td><td>'+esc(x.last_seen.slice(11,19))+'</td><td>'+esc(x.detected_at.slice(0,16).replace('T',' '))+'</td><td class="dur">'+esc(x.duration_upper_min)+'</td><td>'+esc(x.duration_lower_min)+'</td><td>'+esc(x.peak_rank)+'</td><td>'+esc(x.peak_hot||'—')+'</td></tr>').join('');
+  return '<div class="panel" style="padding:0;overflow-x:auto"><table><thead><tr><th>平台</th><th>词条</th><th>首次在榜</th><th>末次在榜</th><th>下撤检测</th><th>在榜上界(分)</th><th>下界(分)</th><th>峰值排名</th><th>峰值热度</th></tr></thead><tbody>'+(rows||'<tr><td colspan="9" class="empty">没有匹配的词条</td></tr>')+'</tbody></table></div>';
+}
+function linkList(){
+  const arr=L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;
+    if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;
+    if(q&&!((x.hot_title+x.news_title+x.news_media).toLowerCase().includes(q)))return false;
+    return dateOK(x.detected_at);});
+  $('count').textContent='事件关联 '+arr.length+' 组 / 全部 '+L.length+' 组（bigram 重叠 ≥ '+D.threshold+'）';
+  return arr.map(x=>'<div class="linkcard"><div class="pair"><div class="side"><span class="lbl">短命热搜 · '+esc(x.platform)+' · 峰值第 '+esc(x.peak_rank)+' 位 · 在榜上界 '+esc(x.duration_upper_min)+' 分</span>'+(x.hot_url?'<a href="'+esc(x.hot_url)+'" target="_blank" rel="noopener">'+esc(x.hot_title)+'</a>':esc(x.hot_title))+'</div><div class="arrow">↔</div><div class="side"><span class="lbl">媒体报道 · '+esc(x.news_date)+' · '+esc(x.news_media)+' · '+esc(x.news_form)+'</span><a href="'+esc(x.news_url)+'" target="_blank" rel="noopener">'+esc(x.news_title)+'</a></div></div><div class="desc">相似度 '+esc(x.score)+'（'+esc(x.hits)+' 个共同 bigram）<span class="score">关联</span> '+(x.news_topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div>').join('')||'<div class="empty">暂无关联结果，可放宽阈值或等待更多轮询</div>';
+}
+function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():linkList();}
+function current(){return VIEW==='news'?N.filter(x=>common(x)&&dateOK(x.date)).map(x=>({'数据批次':x.bucket,'日期':x.date,'媒体':x.media,'媒体级别':x.media_level,'类型':x.type,'栏目':x.column,'报道形态':x.form,'标题':x.title,'主题标签':(x.topics||[]).join(' / '),'链接':x.url,'备注':x.note}))
+  :VIEW==='hot'?H.filter(x=>common(x)&&dateOK(x.detected_at)).map(x=>({'平台':x.platform,'词条':x.title,'首次在榜':x.first_seen,'末次在榜':x.last_seen,'下撤检测':x.detected_at,'在榜上界分':x.duration_upper_min,'在榜下界分':x.duration_lower_min,'峰值排名':x.peak_rank,'峰值热度':x.peak_hot,'链接':x.url}))
+  :L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;if(q&&!((x.hot_title+x.news_title+x.news_media).toLowerCase().includes(q)))return false;return dateOK(x.detected_at);}).map(x=>({'热搜词条':x.hot_title,'平台':x.platform,'相似度':x.score,'在榜上界分':x.duration_upper_min,'峰值排名':x.peak_rank,'新闻标题':x.news_title,'新闻媒体':x.news_media,'新闻日期':x.news_date,'新闻链接':x.news_url}));}
+$('export').onclick=()=>{const rows=current();if(!rows.length)return;const cols=Object.keys(rows[0]);
+  const lines=[cols.map(c=>'"'+c+'"').join(',')].concat(rows.map(r=>cols.map(c=>'"'+String(r[c]==null?'':r[c]).replace(/"/g,'""')+'"').join(',')));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='民生热榜观察台_'+VIEW+'.csv';a.click();};
+const RAW=document.getElementById('payload').textContent;
+function note(m){$('count').textContent=($('count').textContent||'')+(m?' ｜ '+m:'');}
+async function check(manual){try{let r=await fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'});if(!r.ok)r=await fetch(location.pathname,{cache:'no-store'});
+  const t=await r.text();const m=t.match(/<script id="payload" type="application\/json">([\s\S]*?)<\/script>/);
+  if(m&&m[1]!==RAW){note('发现新数据，正在刷新…');location.reload();return;}
+  note(manual?'已是最新':'');}catch(e){note(manual?'本地文件模式，重载页面':'本地文件模式');if(manual)location.reload();}}
+$('refresh').onclick=()=>check(true);
+setInterval(()=>{if($('auto').checked&&!document.hidden)check(false);},30000);
+render();
+</script></body></html>
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description="融合看板生成器")
+    ap.add_argument("--news", default="news_data.json")
+    ap.add_argument("--hot-dir", default="hot_list_tracking")
+    ap.add_argument("--out", default="民生热榜观察台.html")
+    ap.add_argument("--threshold", type=float, default=LINK_THRESHOLD)
+    a = ap.parse_args()
+    r = build(a.news, Path(a.hot_dir), a.out, a.threshold)
+    print("✓ 融合看板 → {} | 新闻 {} 条 · 短命热搜 {} 条（剔娱乐 {}）· 关联 {} 组 · {} 字节".format(
+        r["out"], r["news"], r["hot"], r["ent_removed"], r["links"], r["bytes"]))
+
+
+if __name__ == "__main__":
+    main()

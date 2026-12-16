@@ -343,6 +343,13 @@ def report(out, html_path, include_ent=False):
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(doc)
     print("报告 →", html_path, "| 轮询", polls, "轮 | 短命热搜", len(episodes), "条")
+    # 同步刷新融合看板（民生新闻 + 热榜下撤），失败不阻断热榜报告
+    try:
+        import build_unified_dashboard as ub
+        r = ub.build("news_data.json", out, "民生热榜观察台.html")
+        print("  融合页 → {} | 关联 {} 组".format(r["out"], r["links"]))
+    except Exception as e:
+        print("  融合页未更新：", str(e)[:80])
 
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
