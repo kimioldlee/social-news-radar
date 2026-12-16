@@ -134,9 +134,33 @@ def clue_set(title, keyword_groups):
     return words, concepts
 
 
+# 具体事件实体词：库内新闻没有 event_id，用共享实体补上同题判定
+EVENT_ALIASES = (
+    ("酸奶界爱马仕", "Blueglass", "网红酸奶品牌", "高端网红酸奶"),
+    ("快来掌柜", "年销10亿的知名平台"),
+    ("虎头局", "万物有样"),
+    ("钟薛高", "雪糕刺客"),
+    ("熊猫不走",),
+    ("易燃减肥训练营",),
+    ("沁扬普拉提", "知予健身会馆"),
+    ("湖畔天下", "奥林匹克物业"),
+    ("灵川县", "城关第二小学"),
+    ("金城江区", "逸夫小学"),
+    ("溆浦县",),
+    ("天目西",),
+    ("宁波蓝堡",),
+    ("山姆苹果干",),
+    ("麻酱米线",),
+)
+EVENT_KEYS = tuple(k for g in EVENT_ALIASES for k in g)
+
+
 def same_event(a, b, A, B):
     """同一事件的不同媒体报道：显式 event_id 相同或标题 bigram 高度重合。"""
     if a.get("event_id") and a.get("event_id") == b.get("event_id"):
+        return True
+    ta, tb = a.get("title", ""), b.get("title", "")
+    if any(any(x in ta for x in g) and any(y in tb for y in g) for g in EVENT_ALIASES):
         return True
     return (len(A & B) / min(len(A), len(B))) >= 0.28 if A and B else False
 
