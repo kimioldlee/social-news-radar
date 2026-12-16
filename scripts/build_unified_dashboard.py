@@ -165,6 +165,50 @@ def same_event(a, b, A, B):
     return (len(A & B) / min(len(A), len(B))) >= 0.28 if A and B else False
 
 
+# 事件/问题类型：相关性判定最关键的维度（比「教育负担」这类大类细得多）
+PROBLEM_TYPES = {
+    "信息倒卖泄露": ("学生信息", "个人信息", "信息被", "信息倒卖", "倒卖", "泄露", "数据泄露",
+               "贩卖信息", "隐私", "上千万条", "爬虫", "非法获取", "侵犯公民个人信息"),
+    "薪资拖欠": ("欠薪", "被欠薪", "发不出工资", "薪资延迟", "克扣工资", "加班费", "讨薪",
+             "拖欠工资", "工资没发", "国庆三薪", "工资未发"),
+    "经营危机闭店": ("关店", "闭店", "歇业", "收缩", "资金链", "破产重整", "庭外债务重组",
+               "被执行人", "拖欠货款", "供应商欠款", "储值卡", "被指跑路", "老板跑路", "门店跑路", "跑路后"),
+    "预付退款纠纷": ("预付卡", "预付式", "退款", "退费", "会员卡", "储值卡", "货不对版",
+               "优惠券", "空包裹", "拒赔", "押金", "仅退款", "退货", "赔付"),
+    "诈骗黑产": ("诈骗", "骗局", "碰瓷", "传销", "薅羊毛", "骗保", "杀猪盘",
+             "虚假律师函", "冒充", "职业打假", "偷拍", "黑产"),
+    "校园欺凌": ("欺凌", "霸凌", "起侮辱", "索要财物", "殴打同学"),
+    "教师性骚扰": ("骚扰学生", "猥亵", "性侵", "教师涉嫌", "停课处理"),
+    "学业负担": ("只上半天学", "升学竞速", "作业需", "在校15个小时", "补课", "学业负担", "每天在校"),
+    "校服采购": ("校服采购", "校服", "校服款", "供应商备案", "教辅征订"),
+    "食品安全异物": ("食品异物", "嵌毛发", "黑色异物", "保质期内变质", "诺如", "病死猪",
+               "临期", "添加剂", "窜稀", "腹泻", "过期", "抽检", "不合格"),
+    "事故灾害": ("地震", "火灾", "坍塌", "中毒", "坠楼", "车祸", "溺水", "井喷", "起火",
+             "事故调查报告", "遇难", "身亡", "隐患", "伤亡"),
+    "物业违建": ("物业", "业主", "违建", "防盗门", "楼道", "业委会", "维修资金", "门禁", "扰民", "噪音"),
+    "交通出行": ("公交车", "地铁", "高铁", "出租车", "网约车", "客车", "骑行", "电动车", "拼客", "宰客"),
+    "司法错案": ("错案", "抗诉", "改判无罪", "羁押", "再审", "无罪", "受贿案", "获刑", "一审", "二审"),
+    "劳动工伤": ("工伤", "社保", "裁员", "降薪", "调岗", "超龄", "劳动争议", "赡养"),
+    "家庭赡养纠纷": ("非亲生", "赡养", "抚养费", "骨灰房", "过户房屋"),
+    "平台热搜治理": ("热搜", "撤搜", "控评", "限流", "删帖", "禁言", "封号", "词条", "下架", "舆情"),
+    "医疗医患": ("医院", "医生", "患者", "医保", "手术", "误诊", "急救", "儿科"),
+    "住房退房": ("烂尾", "断供", "退房", "公租房", "拆迁", "补偿"),
+    "消费欺诈宣传": ("虚假宣传", "违规宣传", "诱导充值", "智商税", "分量不足", "剥不出", "两杯奶茶钱"),
+    "弱势救助": ("低保", "失能", "寻人", "摆摊", "八旬", "残疾人", "因病致贫", "五保"),
+    "环境气象": ("暴雪", "降雪", "气象", "预警", "污染", "生态环境", "65年来同期"),
+    "金融债务": ("货款", "债务重组", "被执行人", "融资", "欠款", "取空", "存款", "价格全线上涨"),
+}
+
+
+def problem_set(item):
+    """从标题抽取具体问题类型；外部候选可用 problems 显式补充。"""
+    t = item.get("title", "")
+    got = {k for k, ws in PROBLEM_TYPES.items() if any(w in t for w in ws)}
+    if item.get("problems"):
+        got |= set(item["problems"])
+    return got
+
+
 def build_similar(news, keywords, top_n=6, min_score=0.35):
     """主题驱动的相似新闻推荐（v2）。
 
@@ -185,6 +229,13 @@ def build_similar(news, keywords, top_n=6, min_score=0.35):
             c = c | set(n["concepts"])
         return (w, c)
     clues = [concepts_of(n) for n in news]
+    probs = [problem_set(n) for n in news]
+    pdf = {}
+    for ps in probs:
+        for x in ps:
+            pdf[x] = pdf.get(x, 0) + 1
+    def pidf(x):
+        return 1.0 if pdf[x] <= 5 else (0.6 if pdf[x] <= 15 else (0.3 if pdf[x] <= 30 else 0.1))
     cdf = {}
     for ws, cs in clues:
         for c in cs:
@@ -202,10 +253,11 @@ def build_similar(news, keywords, top_n=6, min_score=0.35):
             t = tags[i] & tags[j]
             c = clues[i][0] & clues[j][0]
             g = clues[i][1] & clues[j][1]
+            pr = probs[i] & probs[j]
             A, B = bgs[i], bgs[j]
             bs = len(A & B) / min(len(A), len(B)) if A and B else 0.0
-            # 必须有共同概念；同一事件的不同媒体报道不算相似新闻
-            if not g or same_event(n, m, A, B):
+            # 重构：必须共享具体问题类型（事件/问题维度），仅共享大类或主体不算相关
+            if not pr or same_event(n, m, A, B):
                 continue
             ts = min(1.0, sum(idf(x) for x in t) / max(1, min(len(tags[i]), len(tags[j]))))
             # 概念也按文档频率降权：司法争议等宽概念不再轻松拿满分
@@ -213,14 +265,15 @@ def build_similar(news, keywords, top_n=6, min_score=0.35):
             if not g:
                 gs = 0.0
             cs = len(c) / max(1, min(len(clues[i][0]), len(clues[j][0]))) if clues[i][0] and clues[j][0] else 0.0
+            pscore = sum(pidf(x) for x in pr) / max(1, min(len(probs[i]), len(probs[j])))
             # bigram 不再作为正向相似度（高重合意味着同题转载），只用于同题排除
-            s = 0.35 * ts + 0.50 * gs + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.10 * cs
+            s = 0.45 * pscore + 0.25 * gs + 0.15 * ts + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.10 * cs
             # 宁缺毋滥：仅靠一个宽泛大类（司法争议/公共安全）且无具体线索词不算相关
             if len(g) == 1 and next(iter(g)) in wide and not c:
                 continue
             if s >= min_score:
                 cand.append({"i": j, "s": round(s, 2), "t": sorted(t),
-                             "c": sorted(c)[:4], "g": sorted(g)})
+                             "c": sorted(c)[:4], "g": sorted(g), "p": sorted(pr)})
         out[str(i)] = sorted(cand, key=lambda x: -x["s"])[:top_n]
     return out
 
@@ -479,13 +532,13 @@ function similarList(){
   const ext=((ES[BASE]||[]).map(r=>({r:r,e:E[r.i-N.length]})).filter(x=>x.e&&(!q||((x.e.title+x.e.media).toLowerCase().includes(q)))));
   const dup=((SE[BASE]||[]).map(k=>E[k]).filter(e=>e&&(!q||((e.title+e.media).toLowerCase().includes(q)))));
   const dupHtml=dup.length?'<details class="panel note" style="margin-top:16px"><summary>同题转载 · '+dup.length+' 篇（同一事件的不同媒体报道，不计入相似新闻）</summary>'+dup.map(e=>'<div class="desc" style="margin-top:8px"><a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a> · '+esc(e.media)+' · '+esc(e.date)+'</div>').join('')+'</details>':'';
-  const extHtml=ext.length?'<div class="count" style="margin:18px 2px 8px">库外相似新闻 · '+ext.length+' 条（未入库，内容属性相似）</div>'+ext.map(x=>'<div class="item" style="border-left:3px solid var(--orange)"><div class="meta">'+esc(x.r.s)+' 分<br>'+esc(x.e.date)+'<br>'+esc(x.e.media)+'</div><div><a class="t" href="'+esc(x.e.url)+'" target="_blank" rel="noopener">'+esc(x.e.title)+'</a><div class="meta">'+esc(x.e.form||'')+' · <span style="color:var(--orange)">库外候选</span></div><div class="desc">相似依据：'+(x.r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(x.r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+'</div></div></div>').join(''):'';
+  const extHtml=ext.length?'<div class="count" style="margin:18px 2px 8px">库外相似新闻 · '+ext.length+' 条（未入库，内容属性相似）</div>'+ext.map(x=>'<div class="item" style="border-left:3px solid var(--orange)"><div class="meta">'+esc(x.r.s)+' 分<br>'+esc(x.e.date)+'<br>'+esc(x.e.media)+'</div><div><a class="t" href="'+esc(x.e.url)+'" target="_blank" rel="noopener">'+esc(x.e.title)+'</a><div class="meta">'+esc(x.e.form||'')+' · <span style="color:var(--orange)">库外候选</span></div><div class="desc">相似依据：'+(x.r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+(x.r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(x.r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+'</div></div></div>').join(''):'';
   $('count').textContent='与「'+base.title.slice(0,26)+'…」相似的 '+arr.length+' 条库内新闻 + '+ext.length+' 条库外候选（按内容属性匹配）';
   const noRel=(arr.length===0&&ext.length===0)?'<div class="panel" style="border-left:3px solid var(--orange)"><b>无相关近似新闻</b><div class="desc">当前基准未找到「同内容属性、不同事件」的合格报道。仅有宽泛大类重合（如司法争议）不足以判定相关，已按宁缺毋滥口径剔除；可换一条基准，或按概念线索做定向检索补充候选池。</div></div>':'';
   if(noRel)$('count').textContent='无相关近似新闻 · 当前基准未匹配到合格的同属性不同事件报道';
   return noRel+'<div class="panel" style="border-left:3px solid var(--teal)"><div class="lbl" style="font-size:11px;color:var(--muted)">基准新闻 · '+esc(base.date)+' · '+esc(base.media)+'</div><a class="t" href="'+esc(base.url)+'" target="_blank" rel="noopener">'+esc(base.title)+'</a><div style="margin-top:6px">'+(base.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div>'
     +(arr.map(r=>{const n=N[r.i];
-      return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
+      return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+(r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
     }).join('')||(noRel?'':'<div class="empty">没有达到阈值的库内相似新闻</div>'))+extHtml+dupHtml;
 }
 function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():VIEW==='links'?linkList():similarList();}
