@@ -76,6 +76,15 @@
 - 级别判定：`media_level()` 新增「**国家许可平台**」，在中央之后、区县级之前，**仅按媒体名称**匹配 27 家名单（`_load_other_platforms()`）。刻意**不用转载 URL 域名**——现有 131 条里有 10 条 URL 落在 `163.com` / `toutiao.com` / `sina.cn`，但原发媒体是极目新闻、红星新闻、央视等，按 URL 改判会把省级/中央稿误算成平台稿。看板「媒体」下拉的「仅中央/省级」扩为「仅中央/国家许可/省级」，底部统计加「国家许可平台稿件 N 条」，howto 加 ⑰。
 - 边界：这 27 家是国家网信办许可、申请主体非中央新闻单位的平台，不冒充「中央级媒体」；应用程序、公众账号、网络直播等其他服务形式只记录链接与数量，本轮未解析全文（上下文预算与低频采集约束）。
 
+## 热榜下撤跟踪器（2026-12-16 15:14）
+
+- 用户「跟踪百度、微博、抖音、知乎这几个平台的热榜，观察哪些冲上热搜不到两个小时就下撤了」。这是**时间序列**需求，不是一次性检索：需要定时轮询、记录首次/末次在榜时间、检测消失，才能算在榜时长。
+- **接口探测**（公开、匿名、无需登录态）：百度 `top.baidu.com/board?tab=realtime` 200 HTML 206KB，内嵌 `<!--s-data:{...}-->` JSON（61824 字符，`data.cards[0].content`）；微博 `s.weibo.com/top/summary` 返回 Sina Visitor System 访客挑战，改用 `weibo.com/ajax/side/hotSearch` → JSON `data.realtime` 50 条；抖音 `iesdouyin.com/web/api/v2/hotsearch/billboard/word/` → JSON 含 `active_time` 与 `word_list` 50 条（`word`/`hot_value`/`label`），`douyin.com/hot` 是 CSR 空壳；知乎官方 `api/v3/feed/topstory/hot-lists/total` 401、`zhihu.com/hot` 与 `/billboard` 403，改用 `tophub.today/n/mproPpoq6O`（知乎热榜节点，HTML tbody 里 `<a href="https://www.zhihu.com/question/..." itemid="...">标题</a>`）。tophub 另有微博 `/n/KqndgxeLl9`、百度 `/n/Jb0vmloB1G`、抖音 `/n/DpQvNABoNE` 节点可作交叉验证。
+- **实现** `scripts/track_hot_lists.py`：`--once/--poll/--report/--loop N`；每轮 4 平台各写一条快照到 `snapshots.jsonl`；`state.json` 维护在榜词条的 `first_seen`/`last_seen`/`peak_rank`/`peak_hot`；消失词条写入 `episodes.jsonl`（含 `duration_upper_min`/`duration_lower_min`）。判定用**上界 < 120 分钟**（`detected_at - first_seen`），并在报告中说明区间口径与轮询间隔对精度的影响；抓取失败平台跳过状态对比。单文件离线报告 `热榜下撤观察.html`（平台筛选、词条搜索、KPI、平台状态、方法说明）。
+- **验证**：首轮四平台各 50 条、当前在榜 200 条、短命热搜 0 条（基线无对比）；用合成两轮数据（间隔 30 分钟、四平台各 2 条→1 条）自测状态机，四平台各检出 1 条短命热搜、上界 30.0 分、state 剩 4 条 ✓。`py_compile` 通过。
+- **持续运行**：`--loop 600` 前台循环（每 10 分钟）；`scripts/register_hot_track.ps1` 注册 Windows 计划任务 `HotListTrack-10min`（`/SC MINUTE /MO 10`）每 10 分钟调用 `--once`。**注册脚本只提供、不擅自执行**（改系统任务属环境持久改动，需用户确认）。WorkBuddy automation 最小粒度为小时，不足以观测 <2h 下撤，故不用它。
+- **边界**：轮询只能给出在榜时长区间而非精确下撤时刻；词条归一化去除 `#`、空格、标点，避免同一话题被算成多条；仅做榜单可见性跟踪，不对词条内容或立场做判断。
+
 ## 「有哪些新闻是撤掉热搜的」检索与规则补齐（2026-12-16 15:09）
 
 - 用户问看板里哪些新闻是「撤掉热搜」的。检索看板 186 条 + 全量数据 245 条：按热搜/撤搜/词条/删帖/控评/限流/屏蔽/禁言/下架等词命中，全量仅 **2 条**且都是「冲上热搜」而非被撤：`"幼儿园要招2岁孩子了"冲上热搜`、`"香奈儿包杭州日租25元"话题冲上热搜`（后者是奢侈品租赁定损/押金纠纷）。**答案：目前没有「撤掉热搜」的稿件。**

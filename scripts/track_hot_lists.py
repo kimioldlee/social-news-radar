@@ -1,0 +1,408 @@
+# -*- coding: utf-8 -*-
+"""
+热榜下撤跟踪器（social-news-radar 配套）
+
+轮询百度 / 微博 / 抖音 / 知乎四个平台的公开热榜，记录每条词条的在榜时间序列，
+找出「冲上热搜不到两个小时就下撤」的短命热搜。
+
+用法（在工作区根目录运行）：
+    python social-news-radar/scripts/track_hot_lists.py --once      # 抓一次并生成报告
+    python social-news-radar/scripts/track_hot_lists.py --poll      # 只抓一次（供定时任务调用）
+    python social-news-radar/scripts/track_hot_lists.py --report    # 只从历史生成报告
+    python social-news-radar/scripts/track_hot_lists.py --loop 600  # 自身循环，每 600 秒一轮
+
+产出（默认 hot_list_tracking/，报告写到工作区根目录）：
+    snapshots.jsonl        每轮 4 个平台的榜单快照
+    state.json             当前在榜词条的首次/末次出现与峰值排名
+    episodes.jsonl         检测到的短命热搜事件
+    热榜下撤观察.html       单文件离线报告看板
+
+判定口径：轮询只能观测到「最后一次在榜」与「下一次发现已下榜」，因此
+    在榜时长 ∈ [last_seen - first_seen, detected_at - first_seen]
+用**上界** `detected_at - first_seen < 120 分钟` 判定「不到两小时就下撤」；
+轮询间隔越短，上界越接近真实时长。某平台抓取失败时跳过该平台的状态更新，
+避免把「没抓到」误判成「集体下撤」。
+
+合规：仅访问公开榜单页/接口，单线程低频请求，不使用 Cookie、session 或登录态。
+"""
+import argparse
+import html
+import json
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+TZ = timezone(timedelta(hours=8))
+CTX = ssl.create_default_context()
+CTX.check_hostname = False
+CTX.verify_mode = ssl.CERT_NONE
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9",
+    "Connection": "close",
+}
+SHORT_MINUTES = 120
+PLATFORMS = ("百度", "微博", "抖音", "知乎")
+
+
+def now():
+    return datetime.now(TZ)
+
+
+def iso(dt):
+    return dt.isoformat(timespec="seconds")
+
+
+def fetch(url, referer=None, timeout=10):
+    h = dict(HEADERS)
+    if referer:
+        h["Referer"] = referer
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h),
+                                timeout=timeout, context=CTX) as r:
+        return r.read(600000).decode("utf-8", "ignore")
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", s)).strip()
+
+
+def num(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def norm(title):
+    """归一化词条，避免标点/话题标记差异造成同一词条被算成两条。"""
+    return re.sub(r"[\s#＃【】\[\]“”\"'：:·・,，。.!！?？|/\\-]", "", title).lower()
+
+
+def parse_baidu():
+    s = fetch("https://top.baidu.com/board?tab=realtime")
+    m = re.search(r"<!--s-data:(.*?)-->", s, re.S)
+    if not m:
+        raise RuntimeError("百度榜单未找到 s-data")
+    j = json.loads(m.group(1))
+    cards = j.get("data", {}).get("cards", [])
+    rows = []
+    for card in cards:
+        for it in (card.get("content") or []) + (card.get("topContent") or []):
+            w = it.get("word") or it.get("query") or ""
+            if w:
+                rows.append((len(rows) + 1, clean(w), num(it.get("hotScore")),
+                             it.get("url") or it.get("appUrl") or ""))
+    return rows[:50]
+
+
+def parse_weibo():
+    j = json.loads(fetch("https://weibo.com/ajax/side/hotSearch",
+                         referer="https://weibo.com/"))
+    if j.get("ok") != 1:
+        raise RuntimeError("微博接口 ok != 1")
+    rows = []
+    for it in j.get("data", {}).get("realtime", []):
+        w = it.get("note") or (it.get("word_scheme") or "").strip("#")
+        if w:
+            rows.append((len(rows) + 1, clean(w), num(it.get("num")),
+                         "https://s.weibo.com/weibo?q=" + urllib.parse.quote(str(w))))
+    return rows[:50]
+
+
+def parse_douyin():
+    j = json.loads(fetch("https://www.iesdouyin.com/web/api/v2/hotsearch/billboard/word/"))
+    rows = []
+    for it in j.get("word_list", []):
+        w = it.get("word") or ""
+        if w:
+            rows.append((len(rows) + 1, clean(w), num(it.get("hot_value")),
+                         "https://www.douyin.com/search/" + urllib.parse.quote(str(w))))
+    return rows[:50]
+
+
+def parse_zhihu():
+    # 知乎官方热榜 API 需授权，改用 tophub.today 的「知乎热榜」公开节点
+    s = fetch("https://tophub.today/n/mproPpoq6O")
+    body = s[s.find("<tbody"):]
+    rows = []
+    for m in re.finditer(
+            r'<a[^>]+href="(https://www\.zhihu\.com/question/[^"]+)"[^>]*itemid="\d+"[^>]*>(.*?)</a>',
+            body, re.S):
+        w = clean(m.group(2))
+        if w and norm(w) not in {norm(r[1]) for r in rows}:
+            rows.append((len(rows) + 1, w, 0, m.group(1)))
+    return rows[:50]
+
+
+PARSERS = {"百度": parse_baidu, "微博": parse_weibo,
+           "抖音": parse_douyin, "知乎": parse_zhihu}
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def append_jsonl(path, rows):
+    with open(path, "a", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def poll(out):
+    ts = now()
+    snapshots, ok = [], {}
+    for p in PLATFORMS:
+        try:
+            items = PARSERS[p]()
+            if not items:
+                raise RuntimeError("空榜单")
+            ok[p] = True
+            snapshots.append({
+                "ts": iso(ts), "platform": p, "status": "ok", "count": len(items),
+                "items": [{"rank": r, "title": t, "hot": h, "url": u}
+                          for r, t, h, u in items],
+            })
+            print("  {} {:>2} 条".format(p, len(items)))
+        except Exception as e:
+            ok[p] = False
+            snapshots.append({"ts": iso(ts), "platform": p, "status": "error",
+                              "error": type(e).__name__ + ": " + str(e)[:100]})
+            print("  {} 抓取失败：{}".format(p, str(e)[:80]))
+        time.sleep(0.8)
+    append_jsonl(out / "snapshots.jsonl", snapshots)
+
+    state = load_json(out / "state.json", {})
+    existing = set()
+    episodes = []
+    for snap in snapshots:
+        if snap["status"] != "ok":
+            continue  # 失败平台不做状态对比，避免误判集体下撤
+        p = snap["platform"]
+        for it in snap["items"]:
+            key = p + "|" + norm(it["title"])
+            existing.add(key)
+            cur = state.get(key)
+            if not cur:
+                state[key] = {
+                    "platform": p, "title": it["title"],
+                    "first_seen": snap["ts"], "last_seen": snap["ts"],
+                    "peak_rank": it["rank"], "peak_hot": it["hot"], "url": it["url"],
+                }
+            else:
+                cur["last_seen"] = snap["ts"]
+                cur["peak_rank"] = min(cur["peak_rank"], it["rank"])
+                cur["peak_hot"] = max(cur["peak_hot"] or 0, it["hot"] or 0)
+                cur["title"] = it["title"]
+    # 消失判定（仅限本轮抓取成功的平台）
+    okp = {s["platform"] for s in snapshots if s["status"] == "ok"}
+    for key in list(state.keys()):
+        if key in existing:
+            continue
+        cur = state.pop(key)
+        if cur["platform"] not in okp:
+            continue
+        first = datetime.fromisoformat(cur["first_seen"])
+        last = datetime.fromisoformat(cur["last_seen"])
+        upper = (ts - first).total_seconds() / 60
+        lower = (last - first).total_seconds() / 60
+        if upper < SHORT_MINUTES:
+            episodes.append({
+                "platform": cur["platform"], "title": cur["title"],
+                "first_seen": cur["first_seen"], "last_seen": cur["last_seen"],
+                "detected_at": iso(ts), "duration_upper_min": round(upper, 1),
+                "duration_lower_min": round(lower, 1),
+                "peak_rank": cur["peak_rank"], "peak_hot": cur["peak_hot"],
+                "url": cur.get("url", ""),
+            })
+    if episodes:
+        append_jsonl(out / "episodes.jsonl", episodes)
+    with open(out / "state.json", "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+    print("本轮 {} | 当前在榜 {} 条 | 新检出短命热搜 {} 条".format(
+        iso(ts), len(state), len(episodes)))
+    return snapshots, state, episodes
+
+
+def read_jsonl(path):
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    return rows
+
+
+def report(out, html_path):
+    snaps = read_jsonl(out / "snapshots.jsonl")
+    episodes = read_jsonl(out / "episodes.jsonl")
+    state = load_json(out / "state.json", {})
+    last = {}
+    for s in snaps:
+        last[s["platform"]] = s
+    polls = len({s["ts"] for s in snaps})
+    tss = sorted({s["ts"] for s in snaps})
+    span = (tss[0][:16].replace("T", " ") + " ~ " + tss[-1][:16].replace("T", " ")) if tss else "—"
+    byp = {}
+    for e in episodes:
+        byp[e["platform"]] = byp.get(e["platform"], 0) + 1
+    ep_sorted = sorted(episodes, key=lambda x: x.get("detected_at", ""), reverse=True)
+    rows_html = "\n".join(
+        '<tr data-p="{p}"><td>{p}</td><td class="t">{title}</td><td>{fs}</td><td>{ls}</td>'
+        '<td>{dt}</td><td class="dur">{du}</td><td>{dl}</td><td>{rk}</td><td>{hot}</td></tr>'.format(
+            p=html.escape(e["platform"]),
+            title=('<a href="{}" target="_blank" rel="noopener">{}</a>'.format(
+                html.escape(e.get("url", "")), html.escape(e["title"]))
+                if e.get("url") else html.escape(e["title"])),
+            fs=html.escape(e["first_seen"][11:19]), ls=html.escape(e["last_seen"][11:19]),
+            dt=html.escape(e["detected_at"][:16].replace("T", " ")),
+            du=html.escape(str(e["duration_upper_min"])),
+            dl=html.escape(str(e["duration_lower_min"])),
+            rk=html.escape(str(e["peak_rank"])),
+            hot=html.escape(str(e["peak_hot"] or "—")))
+        for e in ep_sorted)
+    plat_html = "\n".join(
+        '<div class="stat"><b>{}</b><span>{} · {}</span></div>'.format(
+            ("OK " + str(last[p]["count"]) if p in last and last[p]["status"] == "ok" else "ERR"),
+            p, (last[p].get("ts", "")[:16].replace("T", " ") if p in last else "尚未抓取"))
+        for p in PLATFORMS)
+    doc = HTML_TEMPLATE
+    doc = (doc.replace("__GENERATED__", iso(now()).replace("T", " ")[:19])
+              .replace("__POLLS__", str(polls))
+              .replace("__SPAN__", html.escape(span))
+              .replace("__ONLIST__", str(len(state)))
+              .replace("__SHORT__", str(len(episodes)))
+              .replace("__BYPLAT__", html.escape(" · ".join(
+                  "{}={}".format(k, byp.get(k, 0)) for k in PLATFORMS)))
+              .replace("__PLATFORM_STATS__", plat_html)
+              .replace("__ROWS__", rows_html or
+                       '<tr><td colspan="9" class="empty">尚无短命热搜记录，继续轮询后会自动出现</td></tr>'))
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(doc)
+    print("报告 →", html_path, "| 轮询", polls, "轮 | 短命热搜", len(episodes), "条")
+
+
+HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>热榜下撤观察 · 短命热搜</title>
+<style>
+:root{--bg:#f6f8fc;--card:#fff;--line:#e3e9f5;--text:#1e2738;--muted:#7b8798;--blue:#2f5fe0;--red:#d64545;--orange:#e08a2f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+header h1{font-size:23px;margin:0 0 6px}.sub{color:var(--muted);font-size:12px;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:24px;line-height:1.3;color:var(--blue)}
+.stat span{color:var(--muted);font-size:12px}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,input[type=text]{border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:13px;background:#fff;color:var(--text)}
+input[type=text]{flex:1;min-width:220px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:12px;font-weight:600;background:#fafbfe}
+td.t{min-width:260px}td.t a{color:var(--text);text-decoration:none}td.t a:hover{color:var(--blue)}
+td.dur{color:var(--red);font-weight:700}
+tr:hover{background:#fafbff}.empty{text-align:center;color:var(--muted);padding:30px}
+.note{background:#fbfcff;color:var(--muted);font-size:12px;line-height:1.9}
+code{background:#eef2fb;border-radius:4px;padding:1px 5px;color:var(--blue)}
+</style></head>
+<body><div class="wrap">
+<header><h1>热榜下撤观察 · 短命热搜</h1>
+<div class="sub">跟踪百度 / 微博 / 抖音 / 知乎热榜，找出「冲上热搜不到 2 小时就下撤」的词条｜生成于 __GENERATED__｜观察区间 __SPAN__｜已轮询 __POLLS__ 轮｜平台分布 __BYPLAT__</div></header>
+<div class="kpi">
+  <div class="stat"><b>__SHORT__</b><span>短命热搜累计（上界 &lt; 120 分钟）</span></div>
+  <div class="stat"><b>__ONLIST__</b><span>当前在榜词条（状态表）</span></div>
+  <div class="stat"><b>__POLLS__</b><span>已完成轮询轮次</span></div>
+</div>
+<div class="stats">__PLATFORM_STATS__</div>
+<div class="panel"><div class="toolbar">
+  <select id="fPlat"><option value="">全部平台</option><option>百度</option><option>微博</option><option>抖音</option><option>知乎</option></select>
+  <input type="text" id="q" placeholder="搜索词条…">
+  <span id="count" style="color:var(--muted);font-size:12px"></span>
+</div></div>
+<div class="panel" style="padding:0;overflow-x:auto">
+<table id="tbl"><thead><tr><th>平台</th><th>词条</th><th>首次在榜</th><th>末次在榜</th><th>下撤检测</th><th>在榜上界(分)</th><th>在榜下界(分)</th><th>峰值排名</th><th>峰值热度</th></tr></thead>
+<tbody>__ROWS__</tbody></table></div>
+<div class="panel note">
+<b>判定口径</b>：轮询只能观测「最后一次在榜」与「下一次发现已下榜」，故在榜时长落在
+[末次在榜 − 首次在榜, 下撤检测 − 首次在榜] 区间内。以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」；
+轮询间隔越短，上界越接近真实时长。某平台抓取失败时跳过该轮状态对比，避免把「没抓到」误判为集体下撤。<br>
+<b>数据来源</b>：百度 <code>top.baidu.com/board?tab=realtime</code>（s-data 内嵌 JSON）、
+微博 <code>weibo.com/ajax/side/hotSearch</code>、抖音 <code>iesdouyin.com ... billboard/word</code>、
+知乎经 <code>tophub.today</code> 知乎热榜节点（官方 API 需授权）。仅访问公开榜单，单线程低频，不使用 Cookie / session / 登录态。<br>
+<b>运行</b>：<code>python social-news-radar/scripts/track_hot_lists.py --once</code> 抓一次并出报告；
+<code>--loop 600</code> 每 10 分钟自动轮询；也可用定时任务每 10 分钟调用 <code>--poll</code>，再按需 <code>--report</code>。
+</div>
+</div>
+<script>
+const P=document.getElementById('fPlat'),Q=document.getElementById('q');
+function render(){
+  const p=P.value,q=Q.value.trim().toLowerCase();
+  const rows=[...document.querySelectorAll('#tbl tbody tr')];
+  let n=0;
+  rows.forEach(r=>{
+    if(!r.dataset.p){r.style.display=q?'none':'';n+=(!q)?1:0;return;}
+    const ok=(!p||r.dataset.p===p)&&(!q||r.textContent.toLowerCase().includes(q));
+    r.style.display=ok?'':'none';if(ok)n++;
+  });
+  document.getElementById('count').textContent='共 '+n+' 条';
+}
+P.addEventListener('change',render);Q.addEventListener('input',render);render();
+</script>
+</body></html>
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description="热榜下撤跟踪器")
+    ap.add_argument("--out", default="hot_list_tracking", help="时序数据目录")
+    ap.add_argument("--html", default="热榜下撤观察.html", help="报告 HTML 路径")
+    ap.add_argument("--once", action="store_true", help="抓一次并生成报告")
+    ap.add_argument("--poll", action="store_true", help="只抓一次")
+    ap.add_argument("--report", action="store_true", help="只生成报告")
+    ap.add_argument("--loop", type=int, default=0, metavar="SECONDS",
+                    help="循环轮询间隔秒数，如 600")
+    args = ap.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    html_path = Path(args.html)
+    if args.loop:
+        print("循环模式：每 {} 秒轮询一次，Ctrl+C 结束".format(args.loop))
+        while True:
+            try:
+                poll(out)
+                report(out, html_path)
+            except Exception as e:
+                print("本轮异常：", str(e)[:100])
+            time.sleep(args.loop)
+    elif args.report and not args.once:
+        report(out, html_path)
+    else:
+        poll(out)
+        if not args.poll or args.once:
+            report(out, html_path)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
