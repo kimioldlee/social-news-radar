@@ -133,6 +133,13 @@ def clue_set(title, keyword_groups):
     return words, concepts
 
 
+def same_event(a, b, A, B):
+    """同一事件的不同媒体报道：显式 event_id 相同或标题 bigram 高度重合。"""
+    if a.get("event_id") and a.get("event_id") == b.get("event_id"):
+        return True
+    return (len(A & B) / min(len(A), len(B))) >= 0.28 if A and B else False
+
+
 def build_similar(news, keywords, top_n=6):
     """主题驱动的相似新闻推荐（v2）。
 
@@ -171,15 +178,17 @@ def build_similar(news, keywords, top_n=6):
             g = clues[i][1] & clues[j][1]
             A, B = bgs[i], bgs[j]
             bs = len(A & B) / min(len(A), len(B)) if A and B else 0.0
-            # 纯标签匹配不足以构成「相似新闻」
-            if not g and bs < 0.30:
+            # 必须有共同概念；同一事件的不同媒体报道不算相似新闻
+            if not g or same_event(n, m, A, B):
                 continue
             ts = min(1.0, sum(idf(x) for x in t) / max(1, min(len(tags[i]), len(tags[j]))))
             # 概念也按文档频率降权：司法争议等宽概念不再轻松拿满分
             gs = sum(cidf(x) for x in g) / max(1, min(len(clues[i][1]), len(clues[j][1]))) if clues[i][1] and clues[j][1] else 0.0
             if not g:
                 gs = 0.0
-            s = 0.30 * ts + 0.50 * gs + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.15 * bs
+            cs = len(c) / max(1, min(len(clues[i][0]), len(clues[j][0]))) if clues[i][0] and clues[j][0] else 0.0
+            # bigram 不再作为正向相似度（高重合意味着同题转载），只用于同题排除
+            s = 0.35 * ts + 0.50 * gs + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.10 * cs
             if s >= 0.20:
                 cand.append({"i": j, "s": round(s, 2), "t": sorted(t),
                              "c": sorted(c)[:4], "g": sorted(g)})
@@ -221,8 +230,28 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
     combined = news + external
     all_sim = build_similar(combined, data.get("keywords", {}), top_n=20) if external else {}
     external_similar = {}
+    same_event_reports = {}
     for i in range(len(news)):
-        external_similar[str(i)] = [r for r in all_sim.get(str(i), []) if r["i"] >= len(news)][:6]
+        seen_ev, picked = set(), []
+        for r in all_sim.get(str(i), []):
+            if r["i"] < len(news):
+                continue
+            ev = external[r["i"] - len(news)].get("event_id")
+            key = ev or ("idx" + str(r["i"]))
+            if key in seen_ev:
+                continue
+            seen_ev.add(key)
+            picked.append(r)
+            if len(picked) >= 6:
+                break
+        external_similar[str(i)] = picked
+        dup = []
+        A = bigrams(news[i]["title"])
+        for k, e in enumerate(external):
+            if same_event(news[i], e, A, bigrams(e["title"])):
+                dup.append(k)
+        if dup:
+            same_event_reports[str(i)] = dup
     payload = {
         "generated": datetime.now(TZ).isoformat(timespec="seconds"),
         "news": news,
@@ -244,6 +273,7 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
         "similar": build_similar(news, data.get("keywords", {})),
         "external": external,
         "external_similar": external_similar,
+        "same_event_reports": same_event_reports,
         "threshold": threshold,
     }
     blob = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
@@ -336,7 +366,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
 <b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
 <b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>概念归并 + 标签 IDF 降权 + 硬门槛</b>：把「薪资延迟 / 欠薪 / 发不出工资」等同义词归为同一概念，综合分 = 共同概念 50% + 标签 IDF 30% + 形态 5% + 标题 bigram 15%，且<b>必须有共同概念或标题 bigram ≥ 0.30</b>，纯标签匹配不再入选；卡片把共同概念放在相似依据首位。从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
-<b>库外候选</b>：相似新闻不限于已入库稿件。外部定向检索得到的报道写入 <code>similar_external.jsonl</code>（可显式声明概念属性），与库内新闻一起按同一套概念/标签/标题属性匹配，命中的以「库外候选」标注单独成块，不污染入库数据；<code>--external</code> 可指定候选池路径。<br>
+<b>库外候选</b>：相似新闻不限于已入库稿件。外部定向检索得到的报道写入 <code>similar_external.jsonl</code>（可显式声明概念属性），与库内新闻一起按同一套概念/标签/标题属性匹配，命中的以「库外候选」标注单独成块，不污染入库数据；<code>--external</code> 可指定候选池路径。<b>同题转载不算相似新闻</b>：显式 <code>event_id</code> 或标题 bigram ≥0.28 判为同一事件的不同媒体报道，从推荐中排除并折叠展示，bigram 也不再计入相似度打分。<br>
 <b>统一剔除</b>：娱乐词条、正面报道、区县级融媒在两个流里各自过滤，融合页不重复放宽；娱乐词条累计剔除数见 KPI。<br>
 <b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
 </details>
@@ -344,7 +374,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <script id="payload" type="application/json">__PAYLOAD__</script>
 <script>
 const D=JSON.parse(document.getElementById('payload').textContent);
-const N=D.news,H=D.hot.episodes,L=D.links,S=D.similar||{},E=D.external||[],ES=D.external_similar||{};
+const N=D.news,H=D.hot.episodes,L=D.links,S=D.similar||{},E=D.external||[],ES=D.external_similar||{},SE=D.same_event_reports||{};
 let VIEW='news',BASE='',TOPICS=new Set();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -394,12 +424,14 @@ function similarList(){
   const q=$('q').value.trim().toLowerCase();
   const arr=recs.filter(r=>{const n=N[r.i];return !q||((n.title+n.media).toLowerCase().includes(q));});
   const ext=((ES[BASE]||[]).map(r=>({r:r,e:E[r.i-N.length]})).filter(x=>x.e&&(!q||((x.e.title+x.e.media).toLowerCase().includes(q)))));
+  const dup=((SE[BASE]||[]).map(k=>E[k]).filter(e=>e&&(!q||((e.title+e.media).toLowerCase().includes(q)))));
+  const dupHtml=dup.length?'<details class="panel note" style="margin-top:16px"><summary>同题转载 · '+dup.length+' 篇（同一事件的不同媒体报道，不计入相似新闻）</summary>'+dup.map(e=>'<div class="desc" style="margin-top:8px"><a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a> · '+esc(e.media)+' · '+esc(e.date)+'</div>').join('')+'</details>':'';
   const extHtml=ext.length?'<div class="count" style="margin:18px 2px 8px">库外相似新闻 · '+ext.length+' 条（未入库，内容属性相似）</div>'+ext.map(x=>'<div class="item" style="border-left:3px solid var(--orange)"><div class="meta">'+esc(x.r.s)+' 分<br>'+esc(x.e.date)+'<br>'+esc(x.e.media)+'</div><div><a class="t" href="'+esc(x.e.url)+'" target="_blank" rel="noopener">'+esc(x.e.title)+'</a><div class="meta">'+esc(x.e.form||'')+' · <span style="color:var(--orange)">库外候选</span></div><div class="desc">相似依据：'+(x.r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(x.r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+'</div></div></div>').join(''):'';
   $('count').textContent='与「'+base.title.slice(0,26)+'…」相似的 '+arr.length+' 条库内新闻 + '+ext.length+' 条库外候选（按内容属性匹配）';
   return '<div class="panel" style="border-left:3px solid var(--teal)"><div class="lbl" style="font-size:11px;color:var(--muted)">基准新闻 · '+esc(base.date)+' · '+esc(base.media)+'</div><a class="t" href="'+esc(base.url)+'" target="_blank" rel="noopener">'+esc(base.title)+'</a><div style="margin-top:6px">'+(base.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div>'
     +(arr.map(r=>{const n=N[r.i];
       return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
-    }).join('')||'<div class="empty">没有达到阈值的库内相似新闻</div>')+extHtml;
+    }).join('')||'<div class="empty">没有达到阈值的库内相似新闻</div>')+extHtml+dupHtml;
 }
 function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():VIEW==='links'?linkList():similarList();}
 function current(){return VIEW==='news'?N.filter(x=>common(x)&&dateOK(x.date)).map(x=>({'数据批次':x.bucket,'日期':x.date,'媒体':x.media,'媒体级别':x.media_level,'类型':x.type,'栏目':x.column,'报道形态':x.form,'标题':x.title,'主题标签':(x.topics||[]).join(' / '),'链接':x.url,'备注':x.note}))
