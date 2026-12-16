@@ -96,23 +96,50 @@ def build_links(episodes, news, threshold):
     return sorted(links, key=lambda x: (-x["score"], x["detected_at"]), reverse=False)
 
 
+# 概念词典：把同义/近义线索归并，解决「薪资延迟」与「欠薪」互不相交的问题
+CLUE_CONCEPTS = {
+    "薪资拖欠": ("欠薪", "被欠薪", "发不出工资", "薪资延迟", "克扣工资", "加班费",
+             "讨薪", "拖欠工资", "延期发放", "工资没发", "结清", "加班工资"),
+    "经营危机": ("拖欠货款", "供应商欠款", "闭店", "关店", "经营危机", "资金链",
+             "破产重整", "庭外债务重组", "被指跑路", "老板跑路", "疑似跑路", "门店跑路", "跑路后", "倒闭", "储值卡", "歇业", "收缩", "融资"),
+    "消费纠纷": ("退款", "拒赔", "仅退款", "押金", "定损", "买断条款", "退货",
+             "预付卡", "会员", "赔偿", "虚假宣传", "违规宣传", "诱导充值", "空包裹"),
+    "公共安全": ("事故", "遇难", "身亡", "火灾", "坍塌", "中毒", "坠楼", "车祸",
+             "溺水", "井喷", "起火", "隐患", "伤亡", "调查报告"),
+    "司法争议": ("开庭", "判决", "获刑", "起诉", "立案", "上诉", "改判", "无罪",
+             "抗诉", "错案", "羁押", "索赔", "再审", "一审", "二审"),
+    "劳动权益": ("裁员", "降薪", "调岗", "工伤", "社保", "软裁员", "劳动争议", "超龄", "赡养"),
+    "教育负担": ("校服", "学生", "教师", "校园", "升学", "作业", "幼儿园", "补课", "收费"),
+    "平台治理": ("热搜", "撤搜", "控评", "限流", "删帖", "禁言", "封号", "下架", "词条", "舆情"),
+    "住房物业": ("物业", "业主", "违建", "扰民", "噪音", "拆迁", "补偿", "公租房", "烂尾"),
+}
+CONCEPT_OF = {w: c for c, ws in CLUE_CONCEPTS.items() for w in ws}
+
+
 def clue_set(title, keyword_groups):
-    """用已有关键词表做主题线索指纹：标题里命中的词即为线索。"""
-    hits = set()
-    for ws in keyword_groups.values():
-        for w in ws:
-            if len(w) >= 2 and w in title:
-                hits.add(w)
-    return hits
+    """返回 (命中的关键词, 归并后的概念集合)。"""
+    words = {w for ws in keyword_groups.values() for w in ws if len(w) >= 2 and w in title}
+    concepts = {CONCEPT_OF[w] for w in words if w in CONCEPT_OF}
+    for w, c in CONCEPT_OF.items():
+        if w in title:
+            concepts.add(c)
+    return words, concepts
 
 
 def build_similar(news, keywords, top_n=6):
-    """主题驱动的相似新闻推荐：标签重合 + 线索词重合 + 形态 + 标题 bigram 弱加权。
+    """主题驱动的相似新闻推荐（v2）。
 
-    实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪 vs 快来掌柜欠薪共同 bigram=0），
-    因此以用户维护的 9 组关键词和社会问题标签为主信号。
+    盘查发现旧版由宽泛标签主导：共享 2-3 个大类标签即得 0.45 分，而「薪资延迟」
+    与「欠薪」这类同义线索互不相交。改为：概念归并 + 标签 IDF 降权 + 硬门槛
+    （必须有共同概念或标题 bigram >= 0.30，纯标签匹配不再入选）。
     """
     tags = [set(n.get("topics") or []) for n in news]
+    df = {}
+    for ts in tags:
+        for t in ts:
+            df[t] = df.get(t, 0) + 1
+    def idf(t):
+        return 1.0 if df[t] <= 10 else (0.6 if df[t] <= 30 else 0.25)
     clues = [clue_set(n["title"], keywords) for n in news]
     bgs = [bigrams(n["title"]) for n in news]
     out = {}
@@ -121,15 +148,22 @@ def build_similar(news, keywords, top_n=6):
         for j, m in enumerate(news):
             if i == j:
                 continue
-            t, c = tags[i] & tags[j], clues[i] & clues[j]
+            t = tags[i] & tags[j]
+            c = clues[i][0] & clues[j][0]
+            g = clues[i][1] & clues[j][1]
             A, B = bgs[i], bgs[j]
             bs = len(A & B) / min(len(A), len(B)) if A and B else 0.0
-            # 单个宽泛标签（如「社会矛盾」）只算半个信号，避免把无关稿拉进推荐
-            to = (len(t) / max(1, min(len(tags[i]), len(tags[j])))) * min(1.0, len(t) / 2) if tags[i] and tags[j] else 0.0
-            co = len(c) / max(1, min(len(clues[i]), len(clues[j]))) if clues[i] and clues[j] else 0.0
-            s = 0.45 * to + 0.35 * co + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.15 * bs
-            if s >= 0.18 and (len(t) >= 2 or c or bs >= 0.25):
-                cand.append({"i": j, "s": round(s, 2), "t": sorted(t), "c": sorted(c)[:6]})
+            # 纯标签匹配不足以构成「相似新闻」
+            if not g and bs < 0.30:
+                continue
+            ts = min(1.0, sum(idf(x) for x in t) / max(1, min(len(tags[i]), len(tags[j]))))
+            gs = len(g) / max(1, min(len(clues[i][1]), len(clues[j][1]))) if clues[i][1] and clues[j][1] else 0.0
+            if not g:
+                gs = 0.0
+            s = 0.30 * ts + 0.50 * gs + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.15 * bs
+            if s >= 0.20:
+                cand.append({"i": j, "s": round(s, 2), "t": sorted(t),
+                             "c": sorted(c)[:4], "g": sorted(g)})
         out[str(i)] = sorted(cand, key=lambda x: -x["s"])[:top_n]
     return out
 
@@ -270,7 +304,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <details class="panel note"><summary>数据口径与方法</summary><br>
 <b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
 <b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
-<b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>主题驱动</b>：共同社会问题标签 45% + 共同关键词线索 35% + 报道形态 5% + 标题 bigram 15%，取 Top 6 且综合分 ≥ 0.18；卡片列出相似依据（共同标签/线索词）。从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
+<b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>概念归并 + 标签 IDF 降权 + 硬门槛</b>：把「薪资延迟 / 欠薪 / 发不出工资」等同义词归为同一概念，综合分 = 共同概念 50% + 标签 IDF 30% + 形态 5% + 标题 bigram 15%，且<b>必须有共同概念或标题 bigram ≥ 0.30</b>，纯标签匹配不再入选；卡片把共同概念放在相似依据首位。从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
 <b>统一剔除</b>：娱乐词条、正面报道、区县级融媒在两个流里各自过滤，融合页不重复放宽；娱乐词条累计剔除数见 KPI。<br>
 <b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
 </details>
@@ -330,7 +364,7 @@ function similarList(){
   $('count').textContent='与「'+base.title.slice(0,26)+'…」相似的 '+arr.length+' 条新闻（主题驱动 Top 6）';
   return '<div class="panel" style="border-left:3px solid var(--teal)"><div class="lbl" style="font-size:11px;color:var(--muted)">基准新闻 · '+esc(base.date)+' · '+esc(base.media)+'</div><a class="t" href="'+esc(base.url)+'" target="_blank" rel="noopener">'+esc(base.title)+'</a><div style="margin-top:6px">'+(base.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div>'
     +(arr.map(r=>{const n=N[r.i];
-      return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.t||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
+      return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
     }).join('')||'<div class="empty">没有达到阈值的相似新闻</div>');
 }
 function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():VIEW==='links'?linkList():similarList();}
