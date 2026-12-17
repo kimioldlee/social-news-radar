@@ -411,6 +411,11 @@ def is_entertainment_news(x):
     return any(k in t for k in ENTERTAINMENT_MARKERS) and not ENTERTAINMENT_EXEMPT.search(t)
 
 
+# 「新规」本身是政策发布词，但带回应/争议/具体人群的「新规」稿是民生制度落地报道（如「民航局回应：充电宝上飞机新规将留合理过渡期」）
+FOCUS_HARD_EXEMPT = ("回应", "答问", "争议", "质疑", "吐槽", "投诉", "维权", "过渡期",
+                     "追问", "困境", "难题", "遇难", "身亡", "事故")
+
+
 def is_social_focus(x):
     """判定是否为社会民生强相关的事件报道；政务通知、正面报道、娱乐新闻与软内容返回 False。"""
     if not FOCUS_ENABLED:
@@ -421,7 +426,8 @@ def is_social_focus(x):
     if is_entertainment_news(x):
         return False
     if any(k in t for k in FOCUS_HARD):
-        return False
+        if not ("新规" in t and (any(k in t for k in FOCUS_HARD_EXEMPT) or any(k in t for k in FOCUS_PEOPLE))):
+            return False
     if any(k in t for k in FOCUS_SOFT) and not any(k in t for k in FOCUS_PEOPLE):
         return False
     if x.get("form") == "栏目更新":
