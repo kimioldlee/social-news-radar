@@ -474,7 +474,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
 <b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>概念归并 + 标签 IDF 降权 + 硬门槛</b>：把「薪资延迟 / 欠薪 / 发不出工资」等同义词归为同一概念，综合分 = 共同概念 50% + 标签 IDF 30% + 形态 5% + 标题 bigram 15%，且<b>必须有共同概念</b>；仅靠一个宽泛大类（司法争议/公共安全）且无具体线索词、或综合分 <code>&lt; 0.35</code> 的判为不相关并直接剔除，宁缺毋滥。无合格推荐时明确提示「无相关近似新闻」；库内阈值 0.35、库外 0.28（候选由定向检索产生、质量可控）；卡片把共同概念放在相似依据首位。基准新闻下拉现列出全部入库稿件、按日期降序并显示日期，可用「基准·」日期范围（全部/仅最新日/近7天/近30天）按实时性挑基准；从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
 <b>库外候选</b>：相似新闻不限于已入库稿件，时间范围为<b>近 <span id="extYears"></span> 年</b>（<code>--external-years</code> 可调，超期候选自动过滤）。外部定向检索得到的报道写入 <code>similar_external.jsonl</code>（可显式声明概念属性），与库内新闻一起按同一套概念/标签/标题属性匹配，命中的以「库外候选」标注单独成块，不污染入库数据；<code>--external</code> 可指定候选池路径。<b>同题转载不算相似新闻</b>：显式 <code>event_id</code> 或标题 bigram ≥0.28 判为同一事件的不同媒体报道，从推荐中排除并折叠展示，bigram 也不再计入相似度打分。<br>
-<b>统一剔除</b>：娱乐词条、正面报道、区县级融媒在两个流里各自过滤，融合页不重复放宽；娱乐词条累计剔除数见 KPI。<br>
+<b>统一剔除</b>：热榜按白名单口径只保留命中社会民生问题信号的词条（其余娱乐/体育/营销/科普/时政等一律剔除），正面报道、区县级融媒在新闻流过滤，融合页不重复放宽；非民生词条累计剔除数见 KPI。<br>
 <b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
 </details>
 </div>
@@ -493,8 +493,8 @@ function common(x){const q=$('q').value.trim().toLowerCase();const lv=$('fLevel'
   if(pl&&x.platform!==pl)return false;
   if(q){const s=[x.title,x.media,x.column,x.note,(x.topics||[]).join(' ')].join(' ').toLowerCase();if(!s.includes(q))return false;}
   return true;}
-$('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+' 条（已剔娱乐 '+D.hot.ent_removed+'）· 事件关联 '+L.length+' 组｜生成 '+D.generated.replace('T',' ').slice(0,19)+'｜数据窗口 '+(D.window.label||'');
-$('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['事件关联',L.length],['已剔娱乐词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
+$('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+' 条（已剔非民生 '+D.hot.ent_removed+'）· 事件关联 '+L.length+' 组｜生成 '+D.generated.replace('T',' ').slice(0,19)+'｜数据窗口 '+(D.window.label||'');
+$('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['事件关联',L.length],['已剔非民生词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
 $('thr').textContent=D.threshold;$('extYears').textContent=D.external_years||5;
 [...new Set(N.map(x=>x.form).filter(Boolean))].forEach(f=>{const o=document.createElement('option');o.textContent=f;$('fForm').appendChild(o);});
 Object.keys(D.keywords||{}).forEach(g=>{const c=document.createElement('span');c.className='chip';c.dataset.t=g;c.textContent=g;c.onclick=()=>{c.classList.toggle('on');TOPICS=new Set([...document.querySelectorAll('.chip.on')].map(y=>y.dataset.t));render();};$('chips').appendChild(c);});
