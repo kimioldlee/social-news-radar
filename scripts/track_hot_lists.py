@@ -92,6 +92,23 @@ ENT_MARKERS = (
     "英超", "西甲", "中超", "体操", "跳水", "乒乓", "羽毛球",
     "滑雪", "运动员", "球迷", "赛后",
     "鲁豫", "张家齐", "专访", "访谈", "说哭了", "说笑了", "人物志",
+    # 12-17 隔夜新上榜：汽车营销 / 明星软文 / 体育赛事 / 科技产品发布
+    "极氪", "一汽大众", "荣威", "秦PLUS", "埃安", "纯电轿车", "超级纯电",
+    "顶流云集", "松弛感", "拉满", "好通透", "水光修", "敷尔佳", "和成毅",
+    "朱珠的", "蓝盈盈", "利物浦", "伯恩茅斯", "浓眉", "库里", "勇士", "老鹰",
+    "猛龙", "陈梦", "孙颖莎", "浙BA", "刺激杯", "回归赛场", "潜在下家",
+    "Seedance", "Gemini", "智能体", "杀死了比赛吗", "挡不住GPT",
+)
+# 类别模式层：新品牌 / 新人名 / 新比分不必逐个枚举
+ENT_PATTERNS = (
+    r"\d+(?:\.\d+)?万起",          # 售价
+    r"\d+比\d+",                  # 比分
+    r"今日上市|正式上市|上市\d|全新上市",
+    r"纯电轿车|超级纯电|新车型|车型上市",
+    r"松弛感|氛围感|拉满|好通透|通透|顶流云集|开启.{0,6}time|水光修",
+    r"赛事|赛场|缺阵|下家|止步.{0,6}赛|回归赛场|瞄准.{0,6}赛事|\bvs\b|\bVS\b",
+    r"发布新版|正式发布|发布.{0,4}智能体|杀死了比赛吗|挡不住GPT|挡不住AI",
+    r"光辉.{0,4}云集|品牌之夜.{0,4}云集",
 )
 ENT_EXEMPT = re.compile(
     r"(事故|纠纷|维权|调查|曝光|通报|回应|判决|获刑|刑拘|立案|遇难|身亡|死亡|失联|"
@@ -109,7 +126,11 @@ def is_entertainment(title):
     """娱乐/演艺/粉丝文化/泛娱乐投稿类词条，且不含社会问题信号时返回 True。"""
     if any(k in title for k in ENT_FORCE):
         return True
-    return any(k in title for k in ENT_MARKERS) and not ENT_EXEMPT.search(title)
+    if ENT_EXEMPT.search(title):
+        return False
+    if any(re.search(p, title) for p in ENT_PATTERNS):
+        return True
+    return any(k in title for k in ENT_MARKERS)
 
 
 def now():
