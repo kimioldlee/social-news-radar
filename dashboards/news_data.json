@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-16",
+  "updated": "2026-12-17",
   "scope": "以网信办《互联网新闻信息服务单位许可信息》为媒体范围依据（中央 193 家白名单 + 32 个省级入口），收录民生痛点、深度调查、舆论监督与社会争议事件；按媒体级别标注，区县级融媒体中心默认过滤",
   "curated": [
     {
@@ -1303,57 +1303,6 @@
       "url": "https://www.thepaper.cn/newsDetail_forward_34502246",
       "note": "实时抓取自 澎湃·中国政库",
       "source": "澎湃·中国政库",
-      "media_level": "省级"
-    },
-    {
-      "date": "2026-11-16",
-      "date_source": "published",
-      "media": "上游新闻",
-      "type": "融媒",
-      "column": "调查/热点",
-      "title": "女子吃虾饺发现蟑螂遭拒赔后起诉商家，“教科书式维权”获赔1000元",
-      "form": "个案维权",
-      "topics": [
-        "权益侵害与维权",
-        "社会矛盾"
-      ],
-      "url": "https://www.cqcb.com/news/16/2026-11-16/6256715.html",
-      "note": "实时抓取自 上游·调查",
-      "source": "上游·调查",
-      "media_level": "省级"
-    },
-    {
-      "date": "2026-11-16",
-      "date_source": "published",
-      "media": "上游新闻",
-      "type": "融媒",
-      "column": "评论",
-      "title": "媒体曝光后立即整改，那要是没曝光呢？ 热评",
-      "form": "舆论监督",
-      "topics": [
-        "制度落地困境",
-        "灰色产业链",
-        "社会矛盾"
-      ],
-      "url": "https://www.cqcb.com/news/53/2026-11-16/6256696.html",
-      "note": "实时抓取自 上游·评论",
-      "source": "上游·评论",
-      "media_level": "省级"
-    },
-    {
-      "date": "2026-11-16",
-      "date_source": "published",
-      "media": "上游新闻",
-      "type": "融媒",
-      "column": "评论",
-      "title": "争论“小学生只上半天学”，不能只盯着升学竞速 舆论场",
-      "form": "栏目更新",
-      "topics": [
-        "弱势群体与保障"
-      ],
-      "url": "https://www.cqcb.com/news/54/2026-11-16/6256592.html",
-      "note": "实时抓取自 上游·评论",
-      "source": "上游·评论",
       "media_level": "省级"
     },
     {
@@ -3164,25 +3113,25 @@
       "media_level": "国家许可平台"
     },
     {
-      "date": "2026-12-16",
-      "date_source": "published",
-      "media": "中国新闻网",
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "中国安全生产网",
       "type": "官媒",
       "column": "许可名单接入",
-      "title": "【#江西抚州发生交通事故致6人遇难#】",
+      "title": "6人死亡！江西抚州发生一起交通事故",
       "form": "栏目更新",
       "topics": [
         "制度落地困境",
         "公共安全与问责"
       ],
-      "url": "https://weibo.com/3604378011/Rwb4qkRdY",
-      "note": "实时抓取自 中国新闻网·许可名单｜同题另有 3 家媒体报道：澎湃新闻、极目新闻",
-      "source": "中国新闻网·许可名单",
+      "url": "https://mp.weixin.qq.com/s/J4DFct-2VSi6oNeUsH6a8A",
+      "note": "实时抓取自 中国安全生产网·许可名单｜页面未提供发布日期，日期沿用首次抓取日｜同题另有 3 家媒体报道：澎湃新闻、中国新闻网",
+      "source": "中国安全生产网·许可名单",
       "media_level": "中央",
       "dup_count": 3,
       "dup_media": [
         "澎湃新闻",
-        "极目新闻"
+        "中国新闻网"
       ],
       "dup_urls": [
         {
@@ -3196,9 +3145,9 @@
           "url": "https://www.thepaper.cn/newsDetail_forward_34709435"
         },
         {
-          "media": "极目新闻",
-          "title": "江西抚州交通事故致6死 警方通报：排除酒驾毒驾嫌疑",
-          "url": "https://www.ctdsb.net/c1716_202612/2933137.html"
+          "media": "中国新闻网",
+          "title": "【#江西抚州发生交通事故致6人遇难#】",
+          "url": "https://weibo.com/3604378011/Rwb4qkRdY"
         }
       ]
     },
@@ -3235,24 +3184,7 @@
       "url": "https://sina.cn/news/detail/5376664481825047.html",
       "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页｜同题另有 2 家媒体报道：澎湃新闻、网易",
       "source": "九派·官方微博聚合页",
-      "media_level": "省级",
-      "dup_count": 2,
-      "dup_media": [
-        "澎湃新闻",
-        "网易"
-      ],
-      "dup_urls": [
-        {
-          "media": "澎湃新闻",
-          "title": "校方通报学生使用演出服后集体退货：涉事学生已付款并致歉",
-          "url": "https://www.thepaper.cn/newsDetail_forward_34706667"
-        },
-        {
-          "media": "网易",
-          "title": "高校学生网购21套演出服装穿完申请退货退款 学校通报",
-          "url": "https://www.163.com/dy/article/LE8PFD6D05129QAF.html?clickfrom=w_yw"
-        }
-      ]
+      "media_level": "省级"
     },
     {
       "date": "2026-12-15",
@@ -3817,18 +3749,7 @@
       "url": "https://sina.cn/news/detail/5376704774410435.html",
       "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页｜同题另有 1 家媒体报道：九派新闻",
       "source": "九派·官方微博聚合页",
-      "media_level": "省级",
-      "dup_count": 1,
-      "dup_media": [
-        "九派新闻"
-      ],
-      "dup_urls": [
-        {
-          "media": "九派新闻",
-          "title": "杀害在韩女生嫌犯被追加罪名：涉嫌违反韩国《性暴力犯罪处罚等相关特例法》（利用摄像头等进行拍摄），被追加“非法拍摄”罪名｜当地时间12月14日，韩国大邱地方法院刑事第13庭继续审…",
-          "url": "https://sina.cn/news/detail/5376693294601131.html"
-        }
-      ]
+      "media_level": "省级"
     },
     {
       "date": "2026-12-16",
@@ -3861,18 +3782,7 @@
       "url": "https://sina.cn/news/detail/5376672188860799.html",
       "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页｜同题另有 1 家媒体报道：九派新闻",
       "source": "九派·官方微博聚合页",
-      "media_level": "省级",
-      "dup_count": 1,
-      "dup_media": [
-        "九派新闻"
-      ],
-      "dup_urls": [
-        {
-          "media": "九派新闻",
-          "title": "表白被拒后霸凌同事男子手写道歉信｜“拒绝同事表白遭言语霸凌”事件有了进展，当事人余女士告诉记者，涉事同事赔偿了",
-          "url": "https://sina.cn/news/detail/5376675522545580.html"
-        }
-      ]
+      "media_level": "省级"
     },
     {
       "date": "2026-12-16",
@@ -3961,18 +3871,7 @@
       "url": "https://www.jiemian.com/article/15444150.html",
       "note": "实时抓取自 界面·首页｜同题另有 1 家媒体报道：界面新闻",
       "source": "界面·首页",
-      "media_level": "省级",
-      "dup_count": 1,
-      "dup_media": [
-        "界面新闻"
-      ],
-      "dup_urls": [
-        {
-          "media": "界面新闻",
-          "title": "甘肃会宁地震已致61人遇难121人受伤，国家救灾应急响应提升至二级",
-          "url": "https://www.jiemian.com/article/15443998.html"
-        }
-      ]
+      "media_level": "省级"
     },
     {
       "date": "2026-12-16",
@@ -4150,9 +4049,20 @@
       "form": "深度调查",
       "topics": [],
       "url": "https://tw.haiwainet.cn/n/2026/1211/c232620-33005802.html",
-      "note": "实时抓取自 海外网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "note": "实时抓取自 海外网·许可名单｜页面未提供发布日期，日期沿用首次抓取日｜同题另有 1 家媒体报道：团结网",
       "source": "海外网·许可名单",
-      "media_level": "中央"
+      "media_level": "中央",
+      "dup_count": 1,
+      "dup_media": [
+        "团结网"
+      ],
+      "dup_urls": [
+        {
+          "media": "团结网",
+          "title": "一枚鸡蛋涨价背后的台湾民生账",
+          "url": "https://www.tuanjiewang.cn/2026-12/16/content_9048079.htm"
+        }
+      ]
     },
     {
       "date": "2026-12-16",
@@ -4441,36 +4351,36 @@
       "media_level": "国家许可平台"
     },
     {
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "date_source": "first_seen",
-      "media": "观察者网",
+      "media": "界面新闻",
       "type": "融媒",
-      "column": "许可名单接入",
-      "title": "控股股东实控人被立案，协鑫系集体跌停",
+      "column": "界面新闻·首页",
+      "title": "实控人被立案，协鑫系四股集体重挫",
       "form": "个案维权",
       "topics": [
         "权益侵害与维权"
       ],
-      "url": "https://www.guancha.cn/CaiJing/2026_12_16_912625.shtml",
-      "note": "实时抓取自 观察者网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
-      "source": "观察者网·许可名单",
-      "media_level": "国家许可平台"
+      "url": "https://www.jiemian.com/article/15454968.html",
+      "note": "实时抓取自 界面·首页",
+      "source": "界面·首页",
+      "media_level": "省级"
     },
     {
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "date_source": "first_seen",
-      "media": "ZAKER",
-      "type": "融媒",
+      "media": "中证网",
+      "type": "官媒",
       "column": "许可名单接入",
-      "title": "朱共山被中国证监会立案",
-      "form": "个案维权",
+      "title": "【中证十点半】京仪装备被ETF举牌；又有公司被证监会立案；广宇集团澄清",
+      "form": "通报回应",
       "topics": [
         "权益侵害与维权"
       ],
-      "url": "https://www.myzaker.com/article/6b21f3748e9f09299051107b",
-      "note": "实时抓取自 ZAKER·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
-      "source": "ZAKER·许可名单",
-      "media_level": "国家许可平台"
+      "url": "https://jnzstatic.cs.com.cn/zzb/htmlInfo/141004.html",
+      "note": "实时抓取自 中证网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "中证网·许可名单",
+      "media_level": "中央"
     },
     {
       "date": "2026-12-15",
@@ -4487,6 +4397,1071 @@
       "note": "实时抓取自 法治网·许可名单",
       "source": "法治网·许可名单",
       "media_level": "中央"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "澎湃新闻",
+      "type": "融媒",
+      "column": "直击现场",
+      "title": "广西柳州市一小学遭强拆？官方通报",
+      "form": "通报回应",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "https://www.thepaper.cn/newsDetail_forward_34715697",
+      "note": "实时抓取自 澎湃·直击现场",
+      "source": "澎湃·直击现场",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "e公司",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "08:19 生态环境部：“十四五”我国移动源污染物排放总量下降22%",
+      "form": "栏目更新",
+      "topics": [],
+      "url": "https://www.egsea.com/news/detail/2374588.html",
+      "note": "实时抓取自 e公司·许可名单｜页面未提供发布日期，日期沿用首次抓取日｜同题另有 1 家媒体报道：澎湃新闻",
+      "source": "e公司·许可名单",
+      "media_level": "中央",
+      "dup_count": 1,
+      "dup_media": [
+        "澎湃新闻"
+      ],
+      "dup_urls": [
+        {
+          "media": "澎湃新闻",
+          "title": "生态环境部：“十四五”我国移动源污染物排放总量下降22%",
+          "url": "https://www.thepaper.cn/newsDetail_forward_34718081"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "世相",
+      "title": "咸阳“护工虐待新生儿”案刑事立案，护工下跪道歉时家属曾想谅解，看到更多施暴监控决心维权到底，父亲：儿子语言发育滞后，着急时会用头撞墙",
+      "form": "个案维权",
+      "topics": [
+        "权益侵害与维权",
+        "弱势群体与保障",
+        "民间疾苦"
+      ],
+      "url": "https://www.ctdsb.net/c1716_202612/2933404.html",
+      "note": "实时抓取自 极目·世相（栏目月份 202612；页面未给发布日期，沿用首次抓取日）｜同题另有 1 家媒体报道：澎湃新闻",
+      "source": "极目·世相",
+      "media_level": "省级",
+      "dup_count": 1,
+      "dup_media": [
+        "澎湃新闻"
+      ],
+      "dup_urls": [
+        {
+          "media": "澎湃新闻",
+          "title": "陕西咸阳一月子中心护工涉虐待新生儿，警方已刑事立案",
+          "url": "https://www.thepaper.cn/newsDetail_forward_34711000"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "澎湃新闻",
+      "type": "融媒",
+      "column": "浦江头条",
+      "title": "农场透明玻璃屋被指有鸟撞风险，有关部门：正在整改，陆续张贴防撞贴纸",
+      "form": "栏目更新",
+      "topics": [
+        "制度落地困境",
+        "社会矛盾"
+      ],
+      "url": "https://www.thepaper.cn/newsDetail_forward_34713402",
+      "note": "实时抓取自 澎湃·浦江头条",
+      "source": "澎湃·浦江头条",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "世相",
+      "title": "复旦大学回应该校教师论文造假 澎湃新闻 昨日",
+      "form": "通报回应",
+      "topics": [
+        "灰色产业链",
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1716_202612/2934072.html",
+      "note": "实时抓取自 极目·世相（栏目月份 202612；页面未给发布日期，沿用首次抓取日）｜同题另有 1 家媒体报道：澎湃新闻",
+      "source": "极目·世相",
+      "media_level": "省级",
+      "dup_count": 1,
+      "dup_media": [
+        "澎湃新闻"
+      ],
+      "dup_urls": [
+        {
+          "media": "澎湃新闻",
+          "title": "复旦大学回应副教授李某论文数据造假：举报属实，依法依规严肃处理",
+          "url": "https://www.thepaper.cn/newsDetail_forward_34715316"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "澎湃新闻",
+      "type": "融媒",
+      "column": "浦江头条",
+      "title": "轻信“异地套现”小广告？医保部门通报：参保人员、涉案药店被查处",
+      "form": "舆论监督",
+      "topics": [
+        "公共资源与供需",
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "https://www.thepaper.cn/newsDetail_forward_34714032",
+      "note": "实时抓取自 澎湃·浦江头条",
+      "source": "澎湃·浦江头条",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-15",
+      "date_source": "published",
+      "media": "澎湃新闻",
+      "type": "融媒",
+      "column": "浦江头条",
+      "title": "“98元的清蒸翡翠”上热搜，记者溯源：系虚构演绎，与上海无关",
+      "form": "栏目更新",
+      "topics": [
+        "社会矛盾"
+      ],
+      "url": "https://www.thepaper.cn/newsDetail_forward_34704139",
+      "note": "实时抓取自 澎湃·浦江头条",
+      "source": "澎湃·浦江头条",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "封面新闻",
+      "type": "融媒",
+      "column": "首页要闻",
+      "title": "从“标准答案”到“真实生活” 各地探索以科学教育激发学生好奇心想象力",
+      "form": "栏目更新",
+      "topics": [
+        "制度落地困境",
+        "弱势群体与保障"
+      ],
+      "url": "https://www.thecover.cn/news/xa/zQlWYOMyH90qSdq8Jkw==",
+      "note": "实时抓取自 封面·首页",
+      "source": "封面·首页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "封面新闻",
+      "type": "融媒",
+      "column": "首页要闻",
+      "title": "湖北多地遭遇强降雪 如何应对保障？",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.thecover.cn/news/yFgEt9nl/umH90qSdq8Jkw==",
+      "note": "实时抓取自 封面·首页",
+      "source": "封面·首页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "封面新闻",
+      "type": "融媒",
+      "column": "首页要闻",
+      "title": "乐山机场通航：游子凌晨3点异乡启程，90岁老人飞回阔别20年的家乡｜封面头条",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.thecover.cn/news/Iqbiy1wT4GKH90qSdq8Jkw==",
+      "note": "实时抓取自 封面·首页",
+      "source": "封面·首页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "中国妇女网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "10款取消备案、15款被约谈、26款被通报，这些App涉诈情况突出",
+      "form": "通报回应",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "https://www.cnwomen.com.cn/2026/12/16/991757603.html",
+      "note": "实时抓取自 中国妇女网·许可名单｜同题另有 1 家媒体报道：极目新闻",
+      "source": "中国妇女网·许可名单",
+      "media_level": "中央",
+      "dup_count": 1,
+      "dup_media": [
+        "极目新闻"
+      ],
+      "dup_urls": [
+        {
+          "media": "极目新闻",
+          "title": "15款被约谈、26款被通报，这些APP涉诈情况突出",
+          "url": "https://www.ctdsb.net/c1716_202612/2934168.html"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "世相",
+      "title": "网红博主拉宏邀约网友赴“拉氏集团年会”，现场爆满一座难求，活动被迫中止，本人公开致歉：原以为100位左右，下次一定提前找更大的场地 都市现场",
+      "form": "通报回应",
+      "topics": [
+        "公共资源与供需"
+      ],
+      "url": "https://www.ctdsb.net/c1716_202612/2934166.html",
+      "note": "实时抓取自 极目·世相（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·世相",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "世相",
+      "title": "大学生违规“翻墙”与境外敌对人员联络被抓 案件详情公布 保密观",
+      "form": "栏目更新",
+      "topics": [
+        "权益侵害与维权",
+        "弱势群体与保障",
+        "基层治理与公平"
+      ],
+      "url": "https://www.ctdsb.net/c1716_202612/2934140.html",
+      "note": "实时抓取自 极目·世相（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·世相",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "健康",
+      "title": "寒潮叠加低温雨雪冰冻，孕产妇及心脑血管疾病患者如何防护？专家支招 极目新闻 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1659_202612/2933909.html",
+      "note": "实时抓取自 极目·健康（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·健康",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "健康",
+      "title": "武汉亚洲心脏病医院急诊患者增多，中青年人占1/3！医生提示：定期体检，如有不适及时就诊 极目新闻 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1659_202612/2933711.html",
+      "note": "实时抓取自 极目·健康（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·健康",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "健康",
+      "title": "风雪中的卫健温度｜骑手就医可走专属通道 湖北日报 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "公共资源与供需",
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1659_202612/2933540.html",
+      "note": "实时抓取自 极目·健康（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·健康",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "健康",
+      "title": "武汉协和医院举办患者教育关爱活动：当关节遇上“罕见刺客”，这里有全病程管理方案 极目新闻 昨日",
+      "form": "政策服务",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1659_202612/2933287.html",
+      "note": "实时抓取自 极目·健康（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·健康",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "健康",
+      "title": "记者探访武汉儿童医院：急诊接诊量平稳！医生建议，孩子玩雪不超过半小时，如遇冻伤及时就诊 极目新闻 昨日",
+      "form": "深度调查",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1659_202612/2933285.html",
+      "note": "实时抓取自 极目·健康（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·健康",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "科教",
+      "title": "大雪纷飞，纸坊三小为学生清出“安全操场” 极目新闻 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1673_202612/2933487.html",
+      "note": "实时抓取自 极目·科教（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·科教",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "科教",
+      "title": "暴雪清晨，武信职院大学生扫了一段街 极目新闻 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1673_202612/2933486.html",
+      "note": "实时抓取自 极目·科教（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·科教",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "科教",
+      "title": "武汉停课日：一名幼儿的“包场”与10名小学生的“暖课堂” 极目新闻 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1673_202612/2933229.html",
+      "note": "实时抓取自 极目·科教（栏目月份 202612；页面未给发布日期，沿用首次抓取日）｜同题另有 1 家媒体报道：极目新闻",
+      "source": "极目·科教",
+      "media_level": "省级",
+      "dup_count": 1,
+      "dup_media": [
+        "极目新闻"
+      ],
+      "dup_urls": [
+        {
+          "media": "极目新闻",
+          "title": "武汉大雪停课日，托管服务暖意融融，有学生成包场“VIP” 极目新闻 昨日",
+          "url": "https://www.ctdsb.net/c1673_202612/2933452.html"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "极目新闻",
+      "type": "融媒",
+      "column": "科教",
+      "title": "大雪暖校园！武东学子给小鸟发过冬“粮票” 极目新闻 昨日",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://www.ctdsb.net/c1673_202612/2933363.html",
+      "note": "实时抓取自 极目·科教（栏目月份 202612；页面未给发布日期，沿用首次抓取日）",
+      "source": "极目·科教",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "奶龙运营方回应奶蛙商标侵权：已委托律师，目前同步收集网友的建议｜北京一家公司将奶蛙注册成商标，在网上一度引发争议，有网友调侃称“奶家军遭到背",
+      "form": "通报回应",
+      "topics": [
+        "权益侵害与维权",
+        "社会矛盾"
+      ],
+      "url": "https://sina.cn/news/detail/5377042944099090.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "冬天买羽绒服别再被标签骗了！花大价钱买的羽绒服可能不含羽绒｜羽绒服标签里的羽绒含量居然全是套路，花大价钱买的，能压根不含羽绒，快翻一翻你",
+      "form": "栏目更新",
+      "topics": [
+        "灰色产业链"
+      ],
+      "url": "https://sina.cn/news/detail/5377042691391532.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "捡边牧事件双方和解狗归原主所有，原主人：已撤回名誉权相关起诉，希望事件不再持续发酵｜12月16日，“男子捡狗拍视频走红被原主人起诉”案在安徽省凤台县人民法院开庭",
+      "form": "个案维权",
+      "topics": [
+        "权益侵害与维权",
+        "社会矛盾"
+      ],
+      "url": "https://sina.cn/news/detail/5377034563882861.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "婴儿遭护工虐待母亲称要公开道歉：这几年一家人过得十分痛苦、煎熬，希望相关责任方给孩子公平公正交代｜12月16日报道，四川广元，19天大新生儿遭护工虐待案有了最新进展。孩子母亲",
+      "form": "栏目更新",
+      "topics": [
+        "权益侵害与维权"
+      ],
+      "url": "https://sina.cn/news/detail/5377019032111696.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "商家回应女子质疑点套餐多收21元：额外点菜没充分说明收费，退还28.8元｜近日，王女士在贵州安顺西站附近一家牛肉馆就餐，因额外点的土豆片被收取费用，与",
+      "form": "通报回应",
+      "topics": [
+        "社会矛盾"
+      ],
+      "url": "https://sina.cn/news/detail/5376876849660062.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "零度时评：媒体揭露直播间刷礼物“云投喂”乱象！云投喂救不了动物园只救活主播钱包｜直播间刷礼物云投喂猛兽，网友们投喂的究竟是动物，还是背后的人？",
+      "form": "评论",
+      "topics": [
+        "灰色产业链"
+      ],
+      "url": "https://sina.cn/news/detail/5376871512677596.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "独臂骑手5单超时没有1例投诉｜武汉迎来持续雨雪天气，许多外卖骑手依然奔波在寒风飞雪中，为市民配送餐食。39",
+      "form": "个案维权",
+      "topics": [
+        "权益侵害与维权",
+        "弱势群体与保障",
+        "社会矛盾"
+      ],
+      "url": "https://sina.cn/news/detail/5376864266753206.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "新浪网",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "重磅调查：禁令下了20年，“断骨增高”仍在疯狂？",
+      "form": "栏目更新",
+      "topics": [],
+      "url": "https://news.sina.com.cn/s/2026-12-17/doc-inkekxit1587194.shtml",
+      "note": "实时抓取自 新浪网·许可名单｜同题另有 1 家媒体报道：九派新闻",
+      "source": "新浪网·许可名单",
+      "media_level": "国家许可平台",
+      "dup_count": 1,
+      "dup_media": [
+        "九派新闻"
+      ],
+      "dup_urls": [
+        {
+          "media": "九派新闻",
+          "title": "暗访断骨增高机构隐秘产业链断骨增高禁令已有20年为何仍猖狂｜此前，南京市民荣女士因身高焦虑，想从1.63米长到1.7米以上，通过医托季某",
+          "url": "https://sina.cn/news/detail/5376861493789152.html"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "女子收16万彩礼离家被查曾骗婚，16万彩礼其中11万偿还骗婚案执行款｜据运城公安：2026年11月，山西运城新绛县公安局接到群众李某报警称，其遭遇",
+      "form": "栏目更新",
+      "topics": [
+        "制度落地困境",
+        "灰色产业链"
+      ],
+      "url": "https://sina.cn/news/detail/5376859233584027.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "家属回应男子减脂营宿舍身亡｜12月16日，胡女士向新黄河记者反映，不久前，弟弟胡某在山西大同一家减脂训练",
+      "form": "通报回应",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责",
+        "弱势群体与保障"
+      ],
+      "url": "https://sina.cn/news/detail/5376855734754260.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "以案说法 | #果园为拦野猪拉电网致雇工触电#【#果园主私拉电网致雇工触电身亡获刑#】12月16日，据海峡导报：为防止野猪侵扰果园，男子廖某私自拉设电网，因忘记断电，致使雇工触…",
+      "form": "个案维权",
+      "topics": [
+        "制度落地困境",
+        "权益侵害与维权",
+        "公共安全与问责",
+        "社会矛盾"
+      ],
+      "url": "https://sina.cn/news/detail/5376844133302850.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "九派新闻",
+      "type": "融媒",
+      "column": "九派新闻官方微博",
+      "title": "老人胸痛半年被AI提醒后查出心梗｜近日，广东一名七旬老人因反复胸闷、胸痛大半年，一直以为自己患的是“胃病”，每",
+      "form": "栏目更新",
+      "topics": [
+        "弱势群体与保障"
+      ],
+      "url": "https://sina.cn/news/detail/5376841617768633.html",
+      "note": "九派新闻官方微博（新浪新闻聚合页）；官网为 React SPA，无公开列表页",
+      "source": "九派·官方微博聚合页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "界面新闻",
+      "type": "融媒",
+      "column": "界面新闻·首页",
+      "title": "尼泊尔泥石流遇难人数达4627人，含623名外籍人员",
+      "form": "栏目更新",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "https://www.jiemian.com/article/15455868.html",
+      "note": "实时抓取自 界面·首页",
+      "source": "界面·首页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "界面新闻",
+      "type": "融媒",
+      "column": "界面新闻·首页",
+      "title": "“性商教母”周媛被罚后：改名再授课，线下仍继续",
+      "form": "栏目更新",
+      "topics": [],
+      "url": "https://www.jiemian.com/article/15453985.html",
+      "note": "实时抓取自 界面·首页",
+      "source": "界面·首页",
+      "media_level": "省级"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "人民网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "陪诊代办发生纠纷，侵权责任如何承担？",
+      "form": "栏目更新",
+      "topics": [
+        "权益侵害与维权",
+        "社会矛盾"
+      ],
+      "url": "http://society.people.com.cn/n1/2026/1217/c1008-40852839.html",
+      "note": "实时抓取自 人民网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "人民网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "光明网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "2027年医保工作“划重点”",
+      "form": "政策服务",
+      "topics": [
+        "公共资源与供需"
+      ],
+      "url": "https://health.gmw.cn/2026-12/16/content_39154615.htm",
+      "note": "实时抓取自 光明网·许可名单",
+      "source": "光明网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "健康报网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "《山西省卫生健康行政执法能力建设和执法设备管理情况调查报告》编制完成",
+      "form": "深度调查",
+      "topics": [
+        "权益侵害与维权",
+        "基层治理与公平"
+      ],
+      "url": "https://www.jkb.com.cn/localnews/2026/1216/516069.html",
+      "note": "实时抓取自 健康报网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "健康报网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "中宏网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "1-11月我国职工医保费收入同比增长6.9%",
+      "form": "政策服务",
+      "topics": [
+        "公共资源与供需"
+      ],
+      "url": "https://www.zhonghongwang.com/show-258-483502-1.html",
+      "note": "实时抓取自 中宏网·许可名单｜页面未提供发布日期，日期沿用首次抓取日｜同题另有 4 家媒体报道：证券时报网、人民政协网、中国新闻网、中证网",
+      "source": "中宏网·许可名单",
+      "media_level": "中央",
+      "dup_count": 4,
+      "dup_media": [
+        "证券时报网",
+        "人民政协网",
+        "中国新闻网",
+        "中证网"
+      ],
+      "dup_urls": [
+        {
+          "media": "证券时报网",
+          "title": "时报数说 前11个月我国职工医保费收入同比增长6.9%",
+          "url": "https://www.stcn.com/article/detail/4384405.html"
+        },
+        {
+          "media": "人民政协网",
+          "title": "前11个月我国职工医保费收入同比增长6.9%",
+          "url": "https://www.rmzxb.com.cn/c/2026-12-16/4026109.shtml"
+        },
+        {
+          "media": "中国新闻网",
+          "title": "今年1-11月中国职工医保费收入同比增长6.9%",
+          "url": "https://www.chinanews.com.cn/cj/2026/12-16/10749650.shtml"
+        },
+        {
+          "media": "中证网",
+          "title": "国家税务总局：前11月我国职工医保费收入同比增长6.9%",
+          "url": "http://video.cs.com.cn/178/8012.shtml?id=8012"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "人民政协网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "调查研究 | 粮食安全一线的“储”与“销”",
+      "form": "栏目更新",
+      "topics": [],
+      "url": "https://www.rmzxb.com.cn/c/2026-12-17/4026464.shtml",
+      "note": "实时抓取自 人民政协网·许可名单",
+      "source": "人民政协网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "中国食品安全网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "新闻纵深 | 食安热搜透视：我们还能安心吃饭吗？",
+      "form": "栏目更新",
+      "topics": [
+        "社会矛盾"
+      ],
+      "url": "https://www.cfsn.cn/news/2376.html",
+      "note": "实时抓取自 中国食品安全网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "中国食品安全网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "华夏时报网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "大股东涉违规减持！雅运股份实控人...",
+      "form": "栏目更新",
+      "topics": [
+        "权益侵害与维权",
+        "基层治理与公平"
+      ],
+      "url": "https://www.chinatimes.net.cn/article/157830.html",
+      "note": "实时抓取自 华夏时报网·许可名单",
+      "source": "华夏时报网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "健康时报网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "国家医保局点名彻查“一药双价”",
+      "form": "舆论监督",
+      "topics": [
+        "公共资源与供需",
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "http://www.jksb.com.cn/index.php?m=content&c=index&a=show&catid=788&id=238022",
+      "note": "实时抓取自 健康时报网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "健康时报网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-16",
+      "date_source": "published",
+      "media": "中国城市网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "“红果免广告会员”登上热搜第一，每月近60元贵过长视频会员，客服回应",
+      "form": "通报回应",
+      "topics": [
+        "社会矛盾"
+      ],
+      "url": "https://www.zgcsb.com/news/pinDao/2026-12/16/a_706702.html",
+      "note": "实时抓取自 中国城市网·许可名单",
+      "source": "中国城市网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "科学网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "基金委通报2024-2025年度项目资金监..",
+      "form": "通报回应",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "https://news.sciencenet.cn/htmlnews/2026/12/576209.shtm",
+      "note": "实时抓取自 科学网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "科学网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "中国残疾人网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "12秒人行绿灯致残疾人斑马线被撞身亡：城市设施要更倾向“人”",
+      "form": "栏目更新",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责",
+        "弱势群体与保障"
+      ],
+      "url": "https://www.chinadp.net.cn/magazine/article/gd/32713.html",
+      "note": "实时抓取自 中国残疾人网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "中国残疾人网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "中国贸易报",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "严打“幽灵网店”“傍名牌”乱象 知识产权治理持续补齐短板",
+      "form": "舆论监督",
+      "topics": [
+        "灰色产业链",
+        "权益侵害与维权",
+        "基层治理与公平"
+      ],
+      "url": "https://www.chinatradenews.com.cn/article/important_news/179712",
+      "note": "实时抓取自 中国贸易报·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "中国贸易报·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "新浪网",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "名创优品就员工社保、自费凑单致歉：严禁倒贴冲业绩",
+      "form": "通报回应",
+      "topics": [
+        "权益侵害与维权"
+      ],
+      "url": "https://finance.sina.com.cn/tech/roll/2026-12-17/doc-inkektai7430428.shtml",
+      "note": "实时抓取自 新浪网·许可名单",
+      "source": "新浪网·许可名单",
+      "media_level": "国家许可平台"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "网易",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "男童骑童车致老人骨折 家长被判赔14万余元后提起上诉",
+      "form": "个案维权",
+      "topics": [
+        "弱势群体与保障",
+        "社会矛盾"
+      ],
+      "url": "https://www.163.com/dy/article/LEAEB1KL051492T3.html?clickfrom=w_yw",
+      "note": "实时抓取自 网易·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "网易·许可名单",
+      "media_level": "国家许可平台"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "网易",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "街舞门店闭店前疯狂售课 60多名家长疑被\"收割\"近百万",
+      "form": "栏目更新",
+      "topics": [
+        "社会矛盾"
+      ],
+      "url": "https://www.163.com/dy/article/LEA7FNIP055040N3.html?clickfrom=w_yw",
+      "note": "实时抓取自 网易·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "网易·许可名单",
+      "media_level": "国家许可平台"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "first_seen",
+      "media": "观察者网",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "教师“翻墙”传播极端内容，被刑拘、开除",
+      "form": "个案维权",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责",
+        "弱势群体与保障"
+      ],
+      "url": "https://www.guancha.cn/ZhengZhi/2026_12_17_912755.shtml",
+      "note": "实时抓取自 观察者网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "观察者网·许可名单",
+      "media_level": "国家许可平台"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "中国网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "塞尔维亚军工厂大火已被扑灭，事故造成14人遇难",
+      "form": "栏目更新",
+      "topics": [
+        "制度落地困境",
+        "公共安全与问责"
+      ],
+      "url": "http://news.china.com.cn/2026-12/17/content_118817191.shtml",
+      "note": "实时抓取自 中国网·许可名单",
+      "source": "中国网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "fetch_day",
+      "media": "证券时报网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "佛山照明：关于公司资产处置暨土地公开挂牌出让的进展公告",
+      "form": "通报回应",
+      "topics": [],
+      "url": "https://xp.stcn.com/index/pdf?id=1285569393&stock_code=000541&type=rm",
+      "note": "实时抓取自 证券时报网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "证券时报网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "fetch_day",
+      "media": "中国能源网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "ST南都遭证监会立案调查 涉嫌信息披露违法违规",
+      "form": "舆论监督",
+      "topics": [
+        "权益侵害与维权",
+        "基层治理与公平",
+        "社会矛盾"
+      ],
+      "url": "https://www.cnenergynews.cn/article/4USMIMMKIkQ",
+      "note": "实时抓取自 中国能源网·许可名单｜页面未提供发布日期，日期沿用首次抓取日｜同题另有 1 家媒体报道：ZAKER",
+      "source": "中国能源网·许可名单",
+      "media_level": "中央",
+      "dup_count": 1,
+      "dup_media": [
+        "ZAKER"
+      ],
+      "dup_urls": [
+        {
+          "media": "ZAKER",
+          "title": "涉嫌信披违法违规 协鑫集成被立案调查",
+          "url": "https://www.myzaker.com/article/6b2223f98e9f09488706d462"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "published",
+      "media": "法治网",
+      "type": "官媒",
+      "column": "许可名单接入",
+      "title": "重庆市北碚区法律援助中心：130余万元赔偿款背后的故事",
+      "form": "深度调查",
+      "topics": [
+        "权益侵害与维权"
+      ],
+      "url": "http://www.legaldaily.com.cn/index/content/2026-12/17/content_9510043.html",
+      "note": "实时抓取自 法治网·许可名单",
+      "source": "法治网·许可名单",
+      "media_level": "中央"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "fetch_day",
+      "media": "新浪网",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "C罗头球算谁的？裁判记为982球，数据机构却改判乌龙",
+      "form": "个案维权",
+      "topics": [
+        "制度落地困境",
+        "社会矛盾"
+      ],
+      "url": "https://k.sina.com.cn/article_7879995911_1d5af320706803a7x7.html?from=sports",
+      "note": "实时抓取自 新浪网·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "新浪网·许可名单",
+      "media_level": "国家许可平台"
+    },
+    {
+      "date": "2026-12-17",
+      "date_source": "fetch_day",
+      "media": "ZAKER",
+      "type": "融媒",
+      "column": "许可名单接入",
+      "title": "名创优品回应“基层员工无社保”等问题:涉及人员为加盟商聘用,正推动妥善处理",
+      "form": "通报回应",
+      "topics": [
+        "权益侵害与维权",
+        "基层治理与公平"
+      ],
+      "url": "https://www.myzaker.com/article/6b226f968e9f0948073674cf",
+      "note": "实时抓取自 ZAKER·许可名单｜页面未提供发布日期，日期沿用首次抓取日",
+      "source": "ZAKER·许可名单",
+      "media_level": "国家许可平台"
     }
   ],
   "sources": [
@@ -10753,18 +11728,18 @@
   ],
   "window": {
     "days": 30,
-    "cutoff": "2026-11-16",
-    "label": "近 30 天（2026-11-16 起）"
+    "cutoff": "2026-11-17",
+    "label": "近 30 天（2026-11-17 起）"
   },
   "dedup": {
     "threshold": 0.48,
-    "removed": 1,
-    "merged": 10,
-    "clusters": 7
+    "removed": 16,
+    "merged": 17,
+    "clusters": 12
   },
   "forms": {
-    "classified": 140,
-    "fallback": 59
+    "classified": 168,
+    "fallback": 86
   },
   "focus": {
     "enabled": true,
@@ -11093,5 +12068,5 @@
       }
     ]
   },
-  "last_crawled": "2026-12-16"
+  "last_crawled": "2026-12-17"
 }
