@@ -472,7 +472,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <details class="panel note"><summary>数据口径与方法</summary><br>
 <b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
 <b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
-<b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>概念归并 + 标签 IDF 降权 + 硬门槛</b>：把「薪资延迟 / 欠薪 / 发不出工资」等同义词归为同一概念，综合分 = 共同概念 50% + 标签 IDF 30% + 形态 5% + 标题 bigram 15%，且<b>必须有共同概念</b>；仅靠一个宽泛大类（司法争议/公共安全）且无具体线索词、或综合分 <code>&lt; 0.35</code> 的判为不相关并直接剔除，宁缺毋滥。无合格推荐时明确提示「无相关近似新闻」；库内阈值 0.35、库外 0.28（候选由定向检索产生、质量可控）；卡片把共同概念放在相似依据首位。基准新闻下拉现列出全部入库稿件、按日期降序并显示日期，可用「基准·」日期范围（全部/仅最新日/近7天/近30天）按实时性挑基准；从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
+<b>相似新闻模块</b>：以任一新闻为基准推荐一批同类报道。实测纯标题 bigram 对「同类不同事件」无效（Blueglass 欠薪与快来掌柜欠薪的共同 bigram 为 0），因此改用<b>概念归并 + 标签 IDF 降权 + 硬门槛</b>：把「薪资延迟 / 欠薪 / 发不出工资」等同义词归为同一概念，综合分 = 共同概念 50% + 标签 IDF 30% + 形态 5% + 标题 bigram 15%，且<b>必须有共同概念</b>；仅靠一个宽泛大类（司法争议/公共安全）且无具体线索词、或综合分 <code>&lt; 0.35</code> 的判为不相关并直接剔除，宁缺毋滥。无合格推荐时明确提示「无相关近似新闻」；库内阈值 0.35、库外 0.28（候选由定向检索产生、质量可控）；卡片把共同概念放在相似依据首位。基准新闻下拉现列出全部入库稿件、按日期降序并显示日期，可用「基准·」日期范围（全部/仅最新日/近7天/近30天）按实时性挑基准；在「相似新闻」Tab 中，搜索框与日期 / 媒体级别 / 报道形态 / 主题标签筛选作用于<b>基准候选</b>（搜索匹配标题 / 媒体 / 栏目 / 标签），候选仅剩 1 条时自动选中并展示其相似新闻，0 条时提示调整条件；从民生新闻或事件关联卡片点「找相似」可直接跳到该模块。<br>
 <b>库外候选</b>：相似新闻不限于已入库稿件，时间范围为<b>近 <span id="extYears"></span> 年</b>（<code>--external-years</code> 可调，超期候选自动过滤）。外部定向检索得到的报道写入 <code>similar_external.jsonl</code>（可显式声明概念属性），与库内新闻一起按同一套概念/标签/标题属性匹配，命中的以「库外候选」标注单独成块，不污染入库数据；<code>--external</code> 可指定候选池路径。<b>同题转载不算相似新闻</b>：显式 <code>event_id</code> 或标题 bigram ≥0.28 判为同一事件的不同媒体报道，从推荐中排除并折叠展示，bigram 也不再计入相似度打分。<br>
 <b>统一剔除</b>：热榜按白名单口径只保留命中社会民生问题信号的词条（其余娱乐/体育/营销/科普/时政等一律剔除），正面报道、区县级融媒在新闻流过滤，融合页不重复放宽；非民生词条累计剔除数见 KPI。<br>
 <b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
@@ -482,7 +482,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <script>
 const D=JSON.parse(document.getElementById('payload').textContent);
 const N=D.news,H=D.hot.episodes,L=D.links,S=D.similar||{},E=D.external||[],ES=D.external_similar||{},SE=D.same_event_reports||{};
-let VIEW='news',BASE='',TOPICS=new Set();
+let VIEW='news',BASE='',TOPICS=new Set(),AUTO_BASE=true;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=D.updated||D.generated.slice(0,10);
@@ -497,24 +497,35 @@ $('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+'
 $('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['事件关联',L.length],['已剔非民生词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
 $('thr').textContent=D.threshold;$('extYears').textContent=D.external_years||5;
 [...new Set(N.map(x=>x.form).filter(Boolean))].forEach(f=>{const o=document.createElement('option');o.textContent=f;$('fForm').appendChild(o);});
-Object.keys(D.keywords||{}).forEach(g=>{const c=document.createElement('span');c.className='chip';c.dataset.t=g;c.textContent=g;c.onclick=()=>{c.classList.toggle('on');TOPICS=new Set([...document.querySelectorAll('.chip.on')].map(y=>y.dataset.t));render();};$('chips').appendChild(c);});
+Object.keys(D.keywords||{}).forEach(g=>{const c=document.createElement('span');c.className='chip';c.dataset.t=g;c.textContent=g;c.onclick=()=>{c.classList.toggle('on');TOPICS=new Set([...document.querySelectorAll('.chip.on')].map(y=>y.dataset.t));AUTO_BASE=true;render();};$('chips').appendChild(c);});
+function baseMatch(x){
+  const q=$('q').value.trim().toLowerCase(),lv=$('fLevel').value,fm=$('fForm').value;
+  if(!dateOK(x.date))return false;
+  if(lv&&x.media_level!==lv)return false;
+  if(fm&&x.form!==fm)return false;
+  if(TOPICS.size&&![...TOPICS].every(t=>(x.topics||[]).includes(t)))return false;
+  if(q){const s=[x.title,x.media,x.column,x.note,(x.topics||[]).join(' ')].join(' ').toLowerCase();if(!s.includes(q))return false;}
+  return true;
+}
 function fillBaseOptions(){
   const dr=$('fBaseDate').value,box=$('fBase'),keep=BASE;
   box.innerHTML='<option value="">选择基准新闻…</option>';
-  let idx=[...N.keys()];
+  let idx=[...N.keys()].filter(i=>baseMatch(N[i]));
   if(dr!=='all')idx=idx.filter(i=>dateOK(N[i].date,dr));
   idx.sort((a,b)=>(N[b].date||'').localeCompare(N[a].date||''));
   idx.forEach(i=>{const o=document.createElement('option');o.value=String(i);o.textContent=(N[i].date||'—').slice(0,10)+' · '+N[i].title.slice(0,36);box.appendChild(o);});
-  if(idx.some(i=>String(i)===keep))box.value=keep;else{BASE='';box.value='';}
+  if(idx.some(i=>String(i)===keep)){box.value=keep;}
+  else if(AUTO_BASE&&idx.length===1){BASE=String(idx[0]);box.value=BASE;}
+  else {BASE='';box.value='';}
   return idx.length;
 }
 fillBaseOptions();
-$('fBase').addEventListener('change',()=>{BASE=$('fBase').value;render();});
-$('fBaseDate').addEventListener('change',()=>{const n=fillBaseOptions();render();});
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(y=>y.classList.remove('on'));b.classList.add('on');VIEW=b.dataset.v;$('fBase').style.display=VIEW==='similar'?'':'none';$('fBaseDate').style.display=VIEW==='similar'?'':'none';render();});
-['q','fDate','fLevel','fPlat','fForm'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',render));
-$('reset').onclick=()=>{$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fPlat').value='';$('fForm').value='';BASE='';$('fBase').value='';$('fBaseDate').value='all';fillBaseOptions();TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));render();};
-function goSimilar(i){$('fBaseDate').value='all';fillBaseOptions();BASE=String(i);$('fBase').value=BASE;$('fBaseDate').style.display='';document.querySelectorAll('.tab').forEach(y=>y.classList.toggle('on',y.dataset.v==='similar'));VIEW='similar';$('fBase').style.display='';render();window.scrollTo({top:0,behavior:'smooth'});}
+$('fBase').addEventListener('change',()=>{AUTO_BASE=false;BASE=$('fBase').value;render();});
+$('fBaseDate').addEventListener('change',()=>{AUTO_BASE=true;render();});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(y=>y.classList.remove('on'));b.classList.add('on');VIEW=b.dataset.v;$('fBase').style.display=VIEW==='similar'?'':'none';$('fBaseDate').style.display=VIEW==='similar'?'':'none';AUTO_BASE=true;render();});
+['q','fDate','fLevel','fPlat','fForm'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',()=>{AUTO_BASE=true;render();}));
+$('reset').onclick=()=>{$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fPlat').value='';$('fForm').value='';BASE='';$('fBase').value='';$('fBaseDate').value='all';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));AUTO_BASE=false;fillBaseOptions();render();};
+function goSimilar(i){$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fForm').value='';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));$('fBaseDate').value='all';AUTO_BASE=false;fillBaseOptions();BASE=String(i);$('fBase').value=BASE;$('fBaseDate').style.display='';document.querySelectorAll('.tab').forEach(y=>y.classList.toggle('on',y.dataset.v==='similar'));VIEW='similar';$('fBase').style.display='';render();window.scrollTo({top:0,behavior:'smooth'});}
 function newsList(){
   const arr=N.filter(x=>common(x)&&dateOK(x.date)&&(!$('fForm').value||x.form===$('fForm').value)
     &&(TOPICS.size===0||[...TOPICS].every(t=>(x.topics||[]).includes(t))))
@@ -522,8 +533,14 @@ function newsList(){
   $('count').textContent='民生新闻 '+arr.length+' 条 / 全部 '+N.length+' 条';
   return arr.map(x=>'<div class="item"><div class="meta"><span class="badge b-'+esc(x.type)+'">'+esc(x.type)+'</span><br>'+esc(x.date)+'<br>'+esc(x.media)+(x.media_level?' <span class="tag">'+esc(x.media_level)+'</span>':'')+'</div><div><a class="t" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a><div class="meta">'+esc(x.column||'')+' · '+esc(x.form)+(x.bucket==='实时抓取'?' · 实时抓取':'')+'</div>'+(x.note?'<div class="desc">'+esc(x.note)+'</div>':'')+'<div>'+(x.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div><button style="font-size:11px;padding:3px 9px;margin-top:6px" onclick="goSimilar('+x._i+')">找相似新闻</button></div></div>').join('')||'<div class="empty">没有匹配的稿件</div>';
 }
+function hotMatch(x){
+  const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value;
+  if(pl&&x.platform!==pl)return false;
+  if(q&&!((x.title+' '+x.platform).toLowerCase().includes(q)))return false;
+  return dateOK(x.detected_at);
+}
 function hotList(){
-  const arr=H.filter(x=>common(x)&&dateOK(x.detected_at)).sort((a,b)=>(b.detected_at||'').localeCompare(a.detected_at||''));
+  const arr=H.filter(hotMatch).sort((a,b)=>(b.detected_at||'').localeCompare(a.detected_at||''));
   $('count').textContent='短命热搜 '+arr.length+' 条 / 全部 '+H.length+' 条';
   const rows=arr.map(x=>'<tr><td>'+esc(x.platform)+'</td><td class="t2">'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a>':esc(x.title))+'</td><td>'+esc(x.first_seen.slice(11,19))+'</td><td>'+esc(x.last_seen.slice(11,19))+'</td><td>'+esc(x.detected_at.slice(0,16).replace('T',' '))+'</td><td class="dur">'+esc(x.duration_upper_min)+'</td><td>'+esc(x.duration_lower_min)+'</td><td>'+esc(x.peak_rank)+'</td><td>'+esc(x.peak_hot||'—')+'</td></tr>').join('');
   return '<div class="panel" style="padding:0;overflow-x:auto"><table><thead><tr><th>平台</th><th>词条</th><th>首次在榜</th><th>末次在榜</th><th>下撤检测</th><th>在榜上界(分)</th><th>下界(分)</th><th>峰值排名</th><th>峰值热度</th></tr></thead><tbody>'+(rows||'<tr><td colspan="9" class="empty">没有匹配的词条</td></tr>')+'</tbody></table></div>';
@@ -531,18 +548,22 @@ function hotList(){
 function linkList(){
   const arr=L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;
     if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;
-    if(q&&!((x.hot_title+x.news_title+x.news_media).toLowerCase().includes(q)))return false;
+    if(q&&!((x.hot_title+x.news_title+x.news_media+x.platform).toLowerCase().includes(q)))return false;
     return dateOK(x.detected_at);});
   $('count').textContent='事件关联 '+arr.length+' 组 / 全部 '+L.length+' 组（bigram 重叠 ≥ '+D.threshold+'）';
   return arr.map(x=>'<div class="linkcard"><div class="pair"><div class="side"><span class="lbl">短命热搜 · '+esc(x.platform)+' · 峰值第 '+esc(x.peak_rank)+' 位 · 在榜上界 '+esc(x.duration_upper_min)+' 分</span>'+(x.hot_url?'<a href="'+esc(x.hot_url)+'" target="_blank" rel="noopener">'+esc(x.hot_title)+'</a>':esc(x.hot_title))+'</div><div class="arrow">↔</div><div class="side"><span class="lbl">媒体报道 · '+esc(x.news_date)+' · '+esc(x.news_media)+' · '+esc(x.news_form)+'</span><a href="'+esc(x.news_url)+'" target="_blank" rel="noopener">'+esc(x.news_title)+'</a></div></div><div class="desc">相似度 '+esc(x.score)+'（'+esc(x.hits)+' 个共同 bigram）<span class="score">关联</span> '+(x.news_topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'<button style="font-size:11px;padding:3px 9px;margin-left:8px" onclick="goSimilar('+x.news_i+')">看相似新闻</button></div></div>').join('')||'<div class="empty">暂无关联结果，可放宽阈值或等待更多轮询</div>';
 }
 function similarList(){
-  if(BASE===''){$('count').textContent='相似新闻 · 基准新闻 '+fillBaseOptions()+' 条可选（按日期降序，可用「基准·」日期范围筛选）';return '<div class="empty">先在上方选择一条基准新闻，或在民生新闻 / 事件关联卡片点「找相似」</div>';}
+  const cand=fillBaseOptions();
+  if(BASE===''){
+    if(!cand){$('count').textContent='相似新闻 · 基准候选 0 条 / 全部 '+N.length+' 条';return '<div class="empty">没有匹配的基准新闻：请调整搜索词或筛选条件（搜索匹配入库新闻的标题 / 媒体 / 栏目 / 标签；热榜词条请到「热榜下撤」或「事件关联」查看）</div>';}
+    $('count').textContent='相似新闻 · 基准候选 '+cand+' 条 / 全部 '+N.length+' 条（按日期降序；搜索框与日期/级别/形态/主题筛选作用于基准候选，可用「基准·」日期范围进一步筛选）';
+    return '<div class="empty">先在上方选择一条基准新闻，或在民生新闻 / 事件关联卡片点「找相似」</div>';
+  }
   const base=N[parseInt(BASE,10)],recs=S[BASE]||[];
-  const q=$('q').value.trim().toLowerCase();
-  const arr=recs.filter(r=>{const n=N[r.i];return !q||((n.title+n.media).toLowerCase().includes(q));});
-  const ext=((ES[BASE]||[]).map(r=>({r:r,e:E[r.i-N.length]})).filter(x=>x.e&&(!q||((x.e.title+x.e.media).toLowerCase().includes(q)))));
-  const dup=((SE[BASE]||[]).map(k=>E[k]).filter(e=>e&&(!q||((e.title+e.media).toLowerCase().includes(q)))));
+  const arr=recs.slice();
+  const ext=((ES[BASE]||[]).map(r=>({r:r,e:E[r.i-N.length]})).filter(x=>x.e));
+  const dup=((SE[BASE]||[]).map(k=>E[k]).filter(e=>e));
   const dupHtml=dup.length?'<details class="panel note" style="margin-top:16px"><summary>同题转载 · '+dup.length+' 篇（同一事件的不同媒体报道，不计入相似新闻）</summary>'+dup.map(e=>'<div class="desc" style="margin-top:8px"><a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a> · '+esc(e.media)+' · '+esc(e.date)+'</div>').join('')+'</details>':'';
   const extHtml=ext.length?'<div class="count" style="margin:18px 2px 8px">库外相似新闻 · '+ext.length+' 条（未入库，内容属性相似）</div>'+ext.map(x=>'<div class="item" style="border-left:3px solid var(--orange)"><div class="meta">'+esc(x.r.s)+' 分<br>'+esc(x.e.date)+'<br>'+esc(x.e.media)+'</div><div><a class="t" href="'+esc(x.e.url)+'" target="_blank" rel="noopener">'+esc(x.e.title)+'</a><div class="meta">'+esc(x.e.form||'')+' · <span style="color:var(--orange)">库外候选</span></div><div class="desc">相似依据：'+(x.r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+(x.r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(x.r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+'</div></div></div>').join(''):'';
   $('count').textContent='与「'+base.title.slice(0,26)+'…」相似的 '+arr.length+' 条库内新闻 + '+ext.length+' 条库外候选（按内容属性匹配）';
@@ -554,9 +575,18 @@ function similarList(){
     }).join('')||(noRel?'':'<div class="empty">没有达到阈值的库内相似新闻</div>'))+extHtml+dupHtml;
 }
 function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():VIEW==='links'?linkList():similarList();}
-function current(){return VIEW==='news'?N.filter(x=>common(x)&&dateOK(x.date)).map(x=>({'数据批次':x.bucket,'日期':x.date,'媒体':x.media,'媒体级别':x.media_level,'类型':x.type,'栏目':x.column,'报道形态':x.form,'标题':x.title,'主题标签':(x.topics||[]).join(' / '),'链接':x.url,'备注':x.note}))
-  :VIEW==='hot'?H.filter(x=>common(x)&&dateOK(x.detected_at)).map(x=>({'平台':x.platform,'词条':x.title,'首次在榜':x.first_seen,'末次在榜':x.last_seen,'下撤检测':x.detected_at,'在榜上界分':x.duration_upper_min,'在榜下界分':x.duration_lower_min,'峰值排名':x.peak_rank,'峰值热度':x.peak_hot,'链接':x.url}))
-  :L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;if(q&&!((x.hot_title+x.news_title+x.news_media).toLowerCase().includes(q)))return false;return dateOK(x.detected_at);}).map(x=>({'热搜词条':x.hot_title,'平台':x.platform,'相似度':x.score,'在榜上界分':x.duration_upper_min,'峰值排名':x.peak_rank,'新闻标题':x.news_title,'新闻媒体':x.news_media,'新闻日期':x.news_date,'新闻链接':x.news_url}));}
+function current(){
+  if(VIEW==='news')return N.filter(x=>common(x)&&dateOK(x.date)).map(x=>({'数据批次':x.bucket,'日期':x.date,'媒体':x.media,'媒体级别':x.media_level,'类型':x.type,'栏目':x.column,'报道形态':x.form,'标题':x.title,'主题标签':(x.topics||[]).join(' / '),'链接':x.url,'备注':x.note}));
+  if(VIEW==='hot')return H.filter(hotMatch).map(x=>({'平台':x.platform,'词条':x.title,'首次在榜':x.first_seen,'末次在榜':x.last_seen,'下撤检测':x.detected_at,'在榜上界分':x.duration_upper_min,'在榜下界分':x.duration_lower_min,'峰值排名':x.peak_rank,'峰值热度':x.peak_hot,'链接':x.url}));
+  if(VIEW==='links')return L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;if(q&&!((x.hot_title+x.news_title+x.news_media+x.platform).toLowerCase().includes(q)))return false;return dateOK(x.detected_at);}).map(x=>({'热搜词条':x.hot_title,'平台':x.platform,'相似度':x.score,'在榜上界分':x.duration_upper_min,'峰值排名':x.peak_rank,'新闻标题':x.news_title,'新闻媒体':x.news_media,'新闻日期':x.news_date,'新闻链接':x.news_url}));
+  if(BASE==='')return [];
+  const base=N[parseInt(BASE,10)],rows=[{'类型':'基准新闻','分数':'','日期':base.date,'媒体':base.media,'标题':base.title,'相似依据':'','链接':base.url}];
+  const why=r=>[...(r.p||[]).map(q=>'问题·'+q),...(r.g||[]).map(g=>'概念·'+g),...(r.t||[])].join(' / ');
+  (S[BASE]||[]).forEach(r=>{const n=N[r.i];if(n)rows.push({'类型':'库内相似','分数':r.s,'日期':n.date,'媒体':n.media,'标题':n.title,'相似依据':why(r),'链接':n.url});});
+  (ES[BASE]||[]).forEach(r=>{const e=E[r.i-N.length];if(e)rows.push({'类型':'库外候选','分数':r.s,'日期':e.date,'媒体':e.media,'标题':e.title,'相似依据':why(r),'链接':e.url});});
+  (SE[BASE]||[]).forEach(k=>{const e=E[k];if(e)rows.push({'类型':'同题转载','分数':'','日期':e.date,'媒体':e.media,'标题':e.title,'相似依据':'同一事件','链接':e.url});});
+  return rows;
+}
 $('export').onclick=()=>{const rows=current();if(!rows.length)return;const cols=Object.keys(rows[0]);
   const lines=[cols.map(c=>'"'+c+'"').join(',')].concat(rows.map(r=>cols.map(c=>'"'+String(r[c]==null?'':r[c]).replace(/"/g,'""')+'"').join(',')));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='民生热榜观察台_'+VIEW+'.csv';a.click();};
