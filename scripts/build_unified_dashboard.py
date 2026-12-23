@@ -8,11 +8,11 @@
     --news news_data.json
     --hot-dir hot_list_tracking
     --out 民生热榜观察台.html
-    --threshold 0.30        事件关联阈值
+    --threshold 0.30        热搜词条↔报道匹配阈值
 
 设计：
   * 两个数据流各自沿用既有剔除口径（正面报道 / 娱乐新闻 / 区县级媒体），生成器只做统一展示
-  * 「事件关联视图」是融合的价值点：短命热搜词条 ↔ 新闻稿标题，中文 bigram 重叠系数匹配
+  * 两个数据流各自沿用既有剔除口径，融合页只做统一展示与筛选；不下发热搜↔报道配对
   * 单文件离线：数据内嵌 payload，双击可看；同源 http 下「刷新数据」会比对服务端快照自动重载
 """
 import argparse
@@ -32,7 +32,6 @@ import track_hot_lists as hl  # noqa: E402
 TZ = timezone(timedelta(hours=8))
 LINK_THRESHOLD = 0.30
 EXTERNAL_YEARS = 5  # 库外相似候选的时间范围（近 5 年）
-MIN_BIGRAM_HITS = 4
 
 
 def esc(s):
@@ -65,36 +64,6 @@ def similarity(a, b):
         return 0.0, 0
     inter = A & B
     return len(inter) / min(len(A), len(B)), len(inter)
-
-
-def build_links(episodes, news, threshold):
-    """短命热搜词条 ↔ 新闻稿标题：取每词得分最高的一条报道。"""
-    prepared = [(e, bigrams(e["title"])) for e in episodes if not hl.is_entertainment(e["title"])]
-    news_b = [(i, n, bigrams(n["title"])) for i, n in enumerate(news)]
-    links = []
-    for e, A in prepared:
-        best, best_score, best_hits, best_i = None, 0.0, 0, -1
-        for ni, n, B in news_b:
-            if not A or not B:
-                continue
-            inter = A & B
-            hits = len(inter)
-            score = hits / min(len(A), len(B))
-            if score > best_score:
-                best, best_score, best_hits, best_i = n, score, hits, ni
-        if best and best_score >= threshold and best_hits >= MIN_BIGRAM_HITS:
-            links.append({
-                "hot_title": e["title"], "platform": e["platform"],
-                "detected_at": e["detected_at"], "duration_upper_min": e["duration_upper_min"],
-                "peak_rank": e["peak_rank"], "peak_hot": e["peak_hot"],
-                "hot_url": e.get("url", ""),
-                "news_title": best["title"], "news_date": best["date"],
-                "news_media": best["media"], "news_form": best["form"],
-                "news_url": best["url"], "news_topics": best.get("topics", []), "news_i": best_i,
-                "news_media_level": best.get("media_level", ""),
-                "score": round(best_score, 2), "hits": best_hits,
-            })
-    return sorted(links, key=lambda x: (-x["score"], x["detected_at"]), reverse=False)
 
 
 # 概念词典：把同义/近义线索归并，解决「薪资延迟」与「欠薪」互不相交的问题
@@ -151,19 +120,20 @@ EVENT_ALIASES = (
     ("宁波蓝堡",),
     ("山姆苹果干",),
     ("麻酱米线",),
+    ("咸阳护工", "护工虐待", "19天新生儿"),
 )
 POWER_BANK_EVENT = "power-bank-flight-standard-202612"
+# 同一轮充电宝乘机标准讨论中反复出现的 Regulatory 词；单独出现产品名不触发。
+POWER_BANK_MARKERS = ("新规", "新国标", "3C", "乘机", "登机", "上飞机", "机场", "民航局",
+                      "换新", "年抛", "过渡期")
 
 
 def event_key(item):
     if item.get("event_id"):
         return item["event_id"]
     t = item.get("title", "")
-    # 同一轮乘机标准讨论。不把单独出现的产品名、品牌召回等归到这一事件。
-    if (str(item.get("date", "")).startswith("2026-12") and "充电宝" in t
-            and (any(w in t for w in ("上飞机新规", "乘机新规"))
-                 or ("新国标" in t and any(w in t for w in ("机场", "民航局", "登机")))
-                 or ("年抛" in t and "乘客" in t and "转嫁" in t))):
+    d = str(item.get("date", ""))[:10]
+    if d >= "2026-12-14" and "充电宝" in t and any(w in t for w in POWER_BANK_MARKERS):
         return POWER_BANK_EVENT
     return None
 
@@ -176,7 +146,9 @@ def same_event(a, b, A, B):
     ta, tb = a.get("title", ""), b.get("title", "")
     if any(any(x in ta for x in g) and any(y in tb for y in g) for g in EVENT_ALIASES):
         return True
-    return (len(A & B) / min(len(A), len(B))) >= 0.28 if A and B else False
+    # 短标题共享「一审开庭」「警方通报」「电动自行车」等模板词时重合率会虚高，
+    # 必须同时有至少 5 个共同 bigram 才算同一事件。
+    return (len(A & B) >= 5 and (len(A & B) / min(len(A), len(B))) >= 0.28) if A and B else False
 
 
 # 事件/问题类型：相关性判定最关键的维度（比「教育负担」这类大类细得多）
@@ -222,7 +194,8 @@ def problem_set(item):
     standard = any(w in t for w in ("新国标", "新标准", "新规", "强制性标准"))
     existing = any(w in t for w in ("旧国标", "旧车", "旧产品", "存量", "已购", "已上牌", "原有合规"))
     transition = any(w in t for w in ("继续使用", "继续上路", "还能用", "还能不能用", "强制淘汰", "换购", "以旧换新", "过渡期"))
-    burden = any(w in t for w in ("换购成本", "换新成本", "成本转嫁", "换购负担"))
+    burden = any(w in t for w in ("换购成本", "换新成本", "成本转嫁", "换购负担", "换新焦虑",
+                                  "消费者买单", "自掏腰包", "再次掏钱", "多花钱"))
     if event_key(item) == POWER_BANK_EVENT or (standard and ((existing and transition) or burden)):
         got.add(STANDARD_TRANSITION)
     got.update(item.get("problems") or ())
@@ -320,11 +293,11 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
         state = json.loads((hot_dir / "state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    kept = [e for e in episodes if not hl.is_entertainment(e["title"])]
+    kept = hl.merge_episodes([e for e in episodes if not hl.is_entertainment(e["title"])])
+    kept_raw = sum(1 for e in episodes if not hl.is_entertainment(e["title"]))
     last = {}
     for s in snaps:
         last[s["platform"]] = s
-    links = build_links(episodes, news, threshold)
     raw_external = read_jsonl(Path(external_path))
     # 近 5 年范围（按年份比较，兼容只有年/月的日期）
     min_year = datetime.now(TZ).year - int(external_years) + 1
@@ -388,29 +361,26 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
         "last_crawled": data.get("last_crawled", ""),
         "hot": {
             "episodes": kept,
-            "episodes_total": len(episodes),
-            "ent_removed": len(episodes) - len(kept),
+            "episodes_total": kept_raw,
+            "ent_removed": len(episodes) - kept_raw,
             "polls": len({s["ts"] for s in snaps}),
             "state_count": len(state),
             "last": last,
             "span": (min((s["ts"] for s in snaps), default="")[:16].replace("T", " ")
                      + " ~ " + max((s["ts"] for s in snaps), default="")[:16].replace("T", " ")),
         },
-        "links": links,
         "similar": build_similar(news, data.get("keywords", {})),
         "external": external,
         "external_similar": external_similar,
         "same_event_reports": same_event_reports,
         "external_years": int(external_years),
         "external_expired": external_expired,
-        "threshold": threshold,
     }
     blob = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
-    doc = HTML.replace("__PAYLOAD__", blob).replace("__THRESHOLD__", str(threshold))
+    doc = HTML.replace("__PAYLOAD__", blob)
     Path(out_path).write_text(doc, encoding="utf-8")
     return {
         "news": len(news), "hot": len(kept), "ent_removed": len(episodes) - len(kept),
-        "links": len(links),
         "similar_bases": sum(1 for v in payload["similar"].values() if v),
         "external_count": len(external),
         "external_bases": sum(1 for v in external_similar.values() if v),
@@ -476,7 +446,6 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <div class="tabs">
   <button class="tab on" data-v="news">民生新闻</button>
   <button class="tab" data-v="hot">热榜下撤</button>
-  <button class="tab" data-v="links">事件关联</button>
   <button class="tab" data-v="similar">相似新闻</button>
 </div>
 <div class="panel"><div class="toolbar">
@@ -496,9 +465,9 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <div id="view"></div>
 <details class="panel note"><summary>数据口径与方法</summary><br>
 <b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
-<b>融合点</b>：用「事件关联」把短命热搜词条与新闻稿标题做中文 bigram 重叠系数匹配（阈值 <code id="thr"></code>，最少 4 个共同 bigram），找出既快速下热搜、又被媒体跟进报道的同一事件。轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。<br>
 <b>相似新闻模块</b>：任何入库民生新闻都可以作基准，不需要上过热搜。相似新闻必须是<b>不同事件，且共享具体问题类型</b>。按问题类型 45%、概念 25%、主题 15%、报道形态 5%、线索词 10% 打分；库内阈值 0.35、库外 0.28。只共享产品名或泛词不算相似；无合格推荐时明确提示。搜索和筛选作用于基准候选；只剩一条时自动选中，多条时可在下拉框选择，也可从民生新闻卡片点「找相似新闻」。<br>
 <b>库外候选与同题报道</b>：库外候选来自近 <span id="extYears"></span> 年的定向检索，不改变民生新闻库。从库内、库外匹配的同一事件稿件单列在「同题报道」，不计入推荐。优先按事件标识归组；缺少标识时用别名或标题重合识别。标题重合不增加推荐分。<br>
+<b>热榜下撤</b>：每 10 分钟抓百度 / 微博 / 抖音 / 知乎公开榜单前 50 条，轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。由于只看前 50 条，词条在 50 名附近抖动会掉出再回来，因此按「平台 + 词条」合并成一行：<b>上榜 N 次</b>表示中途掉出后重新上榜，时长分列「单次最短 / 单次最长」，只要有一次上界 &lt; 120 分钟即列入。<br>
 <b>统一剔除</b>：热榜按白名单口径只保留命中社会民生问题信号的词条（其余娱乐/体育/营销/科普/时政等一律剔除），正面报道、区县级融媒在新闻流过滤，融合页不重复放宽；非民生词条累计剔除数见 KPI。<br>
 <b>刷新</b>：数据内嵌本文件；同源 http 下「刷新数据」与自动检测（每 30 秒）会比对服务端快照，重建后自动重载；<code>file://</code> 下降级为直接重载页面。
 </details>
@@ -506,7 +475,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <script id="payload" type="application/json">__PAYLOAD__</script>
 <script>
 const D=JSON.parse(document.getElementById('payload').textContent);
-const N=D.news,H=D.hot.episodes,L=D.links,S=D.similar||{},E=D.external||[],ES=D.external_similar||{},SE=D.same_event_reports||{};
+const N=D.news,H=D.hot.episodes,S=D.similar||{},E=D.external||[],ES=D.external_similar||{},SE=D.same_event_reports||{};
 let VIEW='news',BASE='',TOPICS=new Set(),AUTO_BASE=true;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -518,9 +487,9 @@ function common(x){const q=$('q').value.trim().toLowerCase();const lv=$('fLevel'
   if(pl&&x.platform!==pl)return false;
   if(q){const s=[x.title,x.media,x.column,x.note,(x.topics||[]).join(' ')].join(' ').toLowerCase();if(!s.includes(q))return false;}
   return true;}
-$('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+' 条（已剔非民生 '+D.hot.ent_removed+'）· 事件关联 '+L.length+' 组｜生成 '+D.generated.replace('T',' ').slice(0,19)+'｜数据窗口 '+(D.window.label||'');
-$('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['事件关联',L.length],['已剔非民生词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
-$('thr').textContent=D.threshold;$('extYears').textContent=D.external_years||5;
+$('sub').textContent='民生新闻 '+N.length+' 条 · 短命热搜 '+H.length+' 条（已剔非民生 '+D.hot.ent_removed+'）｜生成 '+D.generated.replace('T',' ').slice(0,19)+'｜数据窗口 '+(D.window.label||'');
+$('kpi').innerHTML=[['民生新闻',N.length],['短命热搜',H.length],['已剔非民生词条',D.hot.ent_removed],['热榜轮询轮次',D.hot.polls]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
+$('extYears').textContent=D.external_years||5;
 [...new Set(N.map(x=>x.form).filter(Boolean))].forEach(f=>{const o=document.createElement('option');o.textContent=f;$('fForm').appendChild(o);});
 Object.keys(D.keywords||{}).forEach(g=>{const c=document.createElement('span');c.className='chip';c.dataset.t=g;c.textContent=g;c.onclick=()=>{c.classList.toggle('on');TOPICS=new Set([...document.querySelectorAll('.chip.on')].map(y=>y.dataset.t));AUTO_BASE=true;render();};$('chips').appendChild(c);});
 function baseMatch(x){
@@ -568,16 +537,8 @@ function hotMatch(x){
 function hotList(){
   const arr=H.filter(hotMatch).sort((a,b)=>(b.detected_at||'').localeCompare(a.detected_at||''));
   $('count').textContent='短命热搜 '+arr.length+' 条 / 全部 '+H.length+' 条';
-  const rows=arr.map(x=>'<tr><td>'+esc(x.platform)+'</td><td class="t2">'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a>':esc(x.title))+'</td><td>'+esc(x.first_seen.slice(11,19))+'</td><td>'+esc(x.last_seen.slice(11,19))+'</td><td>'+esc(x.detected_at.slice(0,16).replace('T',' '))+'</td><td class="dur">'+esc(x.duration_upper_min)+'</td><td>'+esc(x.duration_lower_min)+'</td><td>'+esc(x.peak_rank)+'</td><td>'+esc(x.peak_hot||'—')+'</td></tr>').join('');
-  return '<div class="panel" style="padding:0;overflow-x:auto"><table><thead><tr><th>平台</th><th>词条</th><th>首次在榜</th><th>末次在榜</th><th>下撤检测</th><th>在榜上界(分)</th><th>下界(分)</th><th>峰值排名</th><th>峰值热度</th></tr></thead><tbody>'+(rows||'<tr><td colspan="9" class="empty">没有匹配的词条</td></tr>')+'</tbody></table></div>';
-}
-function linkList(){
-  const arr=L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;
-    if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;
-    if(q&&!((x.hot_title+x.news_title+x.news_media+x.platform).toLowerCase().includes(q)))return false;
-    return dateOK(x.detected_at);});
-  $('count').textContent='事件关联 '+arr.length+' 组 / 全部 '+L.length+' 组（bigram 重叠 ≥ '+D.threshold+'）';
-  return arr.map(x=>'<div class="linkcard"><div class="pair"><div class="side"><span class="lbl">短命热搜 · '+esc(x.platform)+' · 峰值第 '+esc(x.peak_rank)+' 位 · 在榜上界 '+esc(x.duration_upper_min)+' 分</span>'+(x.hot_url?'<a href="'+esc(x.hot_url)+'" target="_blank" rel="noopener">'+esc(x.hot_title)+'</a>':esc(x.hot_title))+'</div><div class="arrow">↔</div><div class="side"><span class="lbl">媒体报道 · '+esc(x.news_date)+' · '+esc(x.news_media)+' · '+esc(x.news_form)+'</span><a href="'+esc(x.news_url)+'" target="_blank" rel="noopener">'+esc(x.news_title)+'</a></div></div><div class="desc">相似度 '+esc(x.score)+'（'+esc(x.hits)+' 个共同 bigram）<span class="score">关联</span> '+(x.news_topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'<button style="font-size:11px;padding:3px 9px;margin-left:8px" onclick="goSimilar('+x.news_i+')">看相似新闻</button></div></div>').join('')||'<div class="empty">暂无关联结果，可放宽阈值或等待更多轮询</div>';
+  const rows=arr.map(x=>'<tr><td>'+esc(x.platform)+'</td><td class="t2">'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a>':esc(x.title))+(x.times>1?' <span class="tag" style="background:#eef2fb;color:var(--blue)">上榜 '+esc(x.times)+' 次</span>':'')+'</td><td>'+esc(x.first_seen.slice(5,16).replace('T',' '))+'</td><td>'+esc(x.detected_at.slice(0,16).replace('T',' '))+'</td><td class="dur">'+esc(x.duration_upper_min)+'</td><td>'+esc(x.duration_max_min!=null?x.duration_max_min:x.duration_upper_min)+'</td><td>'+esc(x.peak_rank)+'</td><td>'+esc(x.peak_hot||'—')+'</td></tr>').join('');
+  return '<div class="panel" style="padding:0;overflow-x:auto"><table><thead><tr><th>平台</th><th>词条</th><th>首次在榜</th><th>最后下撤</th><th>单次最短(分)</th><th>单次最长(分)</th><th>峰值排名</th><th>峰值热度</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8" class="empty">没有匹配的词条</td></tr>')+'</tbody></table></div>';
 }
 function similarList(){
   const candidates=fillBaseOptions(),cand=candidates.length;
@@ -600,11 +561,10 @@ function similarList(){
       return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+(r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
     }).join('')||(noRel?'':'<div class="empty">没有达到阈值的库内相似新闻</div>'))+extHtml+dupHtml;
 }
-function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():VIEW==='links'?linkList():similarList();}
+function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():similarList();}
 function current(){
   if(VIEW==='news')return N.filter(x=>common(x)&&dateOK(x.date)).map(x=>({'数据批次':x.bucket,'日期':x.date,'媒体':x.media,'媒体级别':x.media_level,'类型':x.type,'栏目':x.column,'报道形态':x.form,'标题':x.title,'主题标签':(x.topics||[]).join(' / '),'链接':x.url,'备注':x.note}));
   if(VIEW==='hot')return H.filter(hotMatch).map(x=>({'平台':x.platform,'词条':x.title,'首次在榜':x.first_seen,'末次在榜':x.last_seen,'下撤检测':x.detected_at,'在榜上界分':x.duration_upper_min,'在榜下界分':x.duration_lower_min,'峰值排名':x.peak_rank,'峰值热度':x.peak_hot,'链接':x.url}));
-  if(VIEW==='links')return L.filter(x=>{const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value,lv=$('fLevel').value;if(pl&&x.platform!==pl)return false;if(lv&&x.news_media_level!==lv)return false;if(q&&!((x.hot_title+x.news_title+x.news_media+x.platform).toLowerCase().includes(q)))return false;return dateOK(x.detected_at);}).map(x=>({'热搜词条':x.hot_title,'平台':x.platform,'相似度':x.score,'在榜上界分':x.duration_upper_min,'峰值排名':x.peak_rank,'新闻标题':x.news_title,'新闻媒体':x.news_media,'新闻日期':x.news_date,'新闻链接':x.news_url}));
   if(BASE==='')return [];
   const base=N[parseInt(BASE,10)],rows=[{'类型':'基准新闻','分数':'','日期':base.date,'媒体':base.media,'标题':base.title,'相似依据':'','链接':base.url}];
   const why=r=>[...(r.p||[]).map(q=>'问题·'+q),...(r.g||[]).map(g=>'概念·'+g),...(r.t||[])].join(' / ');
@@ -641,8 +601,8 @@ def main():
                     help="库外候选时间范围（近 N 年，默认 5）")
     a = ap.parse_args()
     r = build(a.news, Path(a.hot_dir), a.out, a.threshold, a.external, a.external_years)
-    print("✓ 融合看板 → {} | 新闻 {} 条 · 短命热搜 {} 条（剔娱乐 {}）· 关联 {} 组 · {} 字节".format(
-        r["out"], r["news"], r["hot"], r["ent_removed"], r["links"], r["bytes"]))
+    print("✓ 融合看板 → {} | 新闻 {} 条 · 短命热搜 {} 条（剔娱乐 {}）· {} 字节".format(
+        r["out"], r["news"], r["hot"], r["ent_removed"], r["bytes"]))
 
 
 if __name__ == "__main__":

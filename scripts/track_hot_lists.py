@@ -303,6 +303,61 @@ def append_jsonl(path, rows):
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
 
+REENTRY_GRACE_MIN = 60  # 同词条 60 分钟内重新上榜视为连续在榜，不另计一次
+
+
+def _minutes(a, b):
+    from datetime import datetime as _dt
+    return (_dt.fromisoformat(b) - _dt.fromisoformat(a)).total_seconds() / 60
+
+
+def merge_episodes(episodes, gap_min=REENTRY_GRACE_MIN, short_minutes=SHORT_MINUTES):
+    """按「平台 + 词条」合并，输出一个词条一行。
+
+    榜单只取前 50 条，词条在 50 名附近抖动会掉出再回来；原样展示会出现同一词条的
+    重复行，并把连续在榜拆成多次「短命热搜」。这里先按 60 分钟间隔切成在榜段，
+    再合并成一条记录：times = 在榜几次（含中途掉出后回来），
+    duration_upper_min = 单次最短的在榜上界，duration_max_min = 单次最长。
+    """
+    groups = {}
+    for e in episodes:
+        groups.setdefault((e["platform"], e["title"]), []).append(e)
+    out = []
+    for (platform, title), rows in groups.items():
+        rows.sort(key=lambda x: x["first_seen"])
+        stints = []
+        for r in rows:
+            if stints and _minutes(stints[-1]["detected_at"], r["first_seen"]) <= gap_min:
+                cur = stints[-1]
+                cur["last_seen"] = max(cur["last_seen"], r["last_seen"])
+                cur["detected_at"] = max(cur["detected_at"], r["detected_at"])
+                cur["peak_rank"] = min(cur["peak_rank"], r["peak_rank"])
+                cur["peak_hot"] = max(cur["peak_hot"] or 0, r["peak_hot"] or 0)
+            else:
+                stints.append({"first_seen": r["first_seen"], "last_seen": r["last_seen"],
+                               "detected_at": r["detected_at"], "peak_rank": r["peak_rank"],
+                               "peak_hot": r["peak_hot"], "url": r.get("url", "")})
+        for st in stints:
+            st["duration_upper_min"] = round(_minutes(st["first_seen"], st["detected_at"]), 1)
+            st["duration_lower_min"] = round(_minutes(st["first_seen"], st["last_seen"]), 1)
+        if not any(st["duration_upper_min"] < short_minutes for st in stints):
+            continue  # 每次都在榜超过阈值，不算短命热搜
+        out.append({
+            "platform": platform, "title": title, "times": len(stints),
+            "first_seen": min(st["first_seen"] for st in stints),
+            "last_seen": max(st["last_seen"] for st in stints),
+            "detected_at": max(st["detected_at"] for st in stints),
+            "duration_upper_min": min(st["duration_upper_min"] for st in stints),
+            "duration_max_min": max(st["duration_upper_min"] for st in stints),
+            "duration_lower_min": min(st["duration_lower_min"] for st in stints),
+            "peak_rank": min(st["peak_rank"] for st in stints),
+            "peak_hot": max((st["peak_hot"] or 0) for st in stints),
+            "url": next((st["url"] for st in stints if st["url"]), ""),
+            "stints": stints,
+        })
+    return sorted(out, key=lambda x: (x["duration_upper_min"], x["detected_at"]))
+
+
 def poll(out):
     ts = now()
     snapshots, ok = [], {}
@@ -400,6 +455,8 @@ def report(out, html_path, include_ent=False):
     ent_removed = sum(1 for e in all_episodes if is_entertainment(e["title"]))
     episodes = all_episodes if include_ent else [
         e for e in all_episodes if not is_entertainment(e["title"])]
+    raw_count = len(episodes)
+    episodes = merge_episodes(episodes)
     state = load_json(out / "state.json", {})
     last = {}
     for s in snaps:
@@ -444,12 +501,12 @@ def report(out, html_path, include_ent=False):
                        '<tr><td colspan="9" class="empty">尚无短命热搜记录，继续轮询后会自动出现</td></tr>'))
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(doc)
-    print("报告 →", html_path, "| 轮询", polls, "轮 | 短命热搜", len(episodes), "条")
+    print("报告 →", html_path, "| 轮询", polls, "轮 | 短命热搜", len(episodes), "条（原始记录", raw_count, "）")
     # 同步刷新融合看板（民生新闻 + 热榜下撤），失败不阻断热榜报告
     try:
         import build_unified_dashboard as ub
         r = ub.build("news_data.json", out, "民生热榜观察台.html")
-        print("  融合页 → {} | 关联 {} 组".format(r["out"], r["links"]))
+        print("  融合页 → {} | 新闻 {} 条".format(r["out"], r["news"]))
     except Exception as e:
         print("  融合页未更新：", str(e)[:80])
 
