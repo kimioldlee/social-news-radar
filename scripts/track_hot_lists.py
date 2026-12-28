@@ -504,11 +504,34 @@ def report(out, html_path, include_ent=False):
     print("报告 →", html_path, "| 轮询", polls, "轮 | 短命热搜", len(episodes), "条（原始记录", raw_count, "）")
     # 同步刷新融合看板（民生新闻 + 热榜下撤），失败不阻断热榜报告
     try:
-        import build_unified_dashboard as ub
+        import importlib
+        # 每轮重建前 reload 依赖模块：改词表 / 改匹配逻辑后无需手动重启轮询
+        importlib.reload(importlib.import_module("collect_news"))
+        ub = importlib.reload(importlib.import_module("build_unified_dashboard"))
         r = ub.build("news_data.json", out, "民生热榜观察台.html")
         print("  融合页 → {} | 新闻 {} 条".format(r["out"], r["news"]))
     except Exception as e:
         print("  融合页未更新：", str(e)[:80])
+    # 每次重建后自动跑黄金集校验并留存趋势，risky_rate 超门槛即提示（不阻断页面）
+    try:
+        import subprocess
+        from pathlib import Path as _P
+        val = _P(__file__).resolve().parent / "validate_similar.py"
+        r = subprocess.run([sys.executable, str(val), "--json", "--strict"],
+                           capture_output=True, text=True, timeout=60)
+        m = json.loads(r.stdout)
+        risky = m.get("risky_rate")
+        gate = "block" if risky is not None and risky > 0.25 else "ok"
+        append_jsonl(out / "validation_trend.jsonl", [{
+            "ts": iso(now()), "passed": m.get("passed"), "failed": m.get("failed"),
+            "coverage": m.get("coverage"), "not_ingested_rate": m.get("not_ingested_rate"),
+            "evidence_hit_rate": m.get("evidence_hit_rate"), "risky_rate": risky,
+            "recommendation_pairs": m.get("recommendation_pairs"), "gate": gate,
+        }])
+        if gate == "block":
+            print("  验收警告：risky_rate {} 超过发布门槛 0.25".format(risky))
+    except Exception as e:
+        print("  自动验收未完成：", str(e)[:80])
 
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>

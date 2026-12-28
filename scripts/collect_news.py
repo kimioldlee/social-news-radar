@@ -42,6 +42,8 @@ except Exception:
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_FILE = os.path.join(SKILL_DIR, "assets", "news_data.template.json")
+# 搜索式召回真值清单：Agent 定向检索得到的可靠直链，落盘后可复现、可审计
+SEARCH_TARGETS_FILE = os.path.join(SKILL_DIR, "assets", "search_targets.jsonl")
 
 # 输出目录默认当前工作目录，可用 --out 覆盖；绝不把结果写进技能包内部
 DATA_FILE, CSV_FILE, HTML_FILE = "", "", ""
@@ -138,6 +140,7 @@ FOCUS_HARD = (
     "南极", "COP31", "气候承诺", "能源转型", "遣返", "国家版权局", "扫黄打非",
     "分享经验", "执法案例", "粉尘涉爆", "南极考察", "这些新规", "自2027年",
     "辟谣工作室", "鱼鳞云", "地震云", "气象部门",
+    "G20", "泽连斯基", "自卫队", "右倾化", "弹道导弹", "领导人峰会",
     # 药企 / 产品获批类商业稿（常伪装成「惠及患者」的民生新闻）
     "正式纳入", "纳入新版医保目录", "惠及中重度", "原研创新成果", "加速惠及",
     "注射液）",
@@ -161,6 +164,8 @@ FOCUS_FLUFF = (
     "花样游泳", "零基础学", "拿下4枚金牌", "吐火术", "非遗登台", "惊艳全场",
     "苦练千次", "国旗下", "滑翔班", "思政课", "校史", "推迟上学时间",
     "让孩子多睡会", "美人鱼", "健身学舞", "为演好",
+    "出圈", "义卖", "市集", "社团", "文创", "英雄馆", "一门课", "课程展示", "纹样",
+    "遗嘱", "市盈率", "打新", "涨停", "股息率", "保研成功", "秘籍", "复合增长",
     # 健康科普、养生警示
     "专家提醒", "刷短视频超", "注意力被反复重塑", "课业拖延", "隔夜菜", "肝脏抽出",
     "脓液", "医生谈", "久坐加班", "血栓风险", "肺栓塞", "血脂高", "自己开药",
@@ -231,15 +236,18 @@ FOCUS_FLUFF = (
     "调查失业率", "拧紧工业水污染", "中国式现代化之道", "镶钻假肢",
     "改进调研作风", "练兵提", "AI考官", "坚实屏障", "带500份餐食",
     "全覆盖排查", "名寄宿学生无伤亡",
+    # 12-28 抽检发现：景区/商家优惠营销稿，因「游客」被 FOCUS_KEEP 放行
+    "福利来袭", "第一波福利", "元素优惠", "将推出", "免票", "免费游玩",
+    "专属优惠", "限时折扣", "属羊游客免费", "免费领",
 )
 
 # 「栏目更新」兜底稿的正向准入特征：没有具体人物、事件或结构性问题的稿一律不要
 FOCUS_KEEP = (
-    "男子", "女子", "老人", "学生", "家长", "患者", "家属", "消费者", "商家",
+    "男子", "女子", "老人", "学生被", "学生遭", "学生家长", "学生投诉", "学生受伤", "家长", "患者", "家属", "消费者", "商家",
     "商户", "骑手", "教师", "患儿", "小伙", "大爷", "婆婆", "硕士", "大学生",
     "工人", "农民工", "受害者", "嫌疑人", "孩子", "市民", "村民", "护士",
     "医生", "民警", "司机", "摊主", "游客", "乘客", "博主", "网友", "毕业生",
-    "主播", "班主任", "当事人", "住户", "居民", "孕妇", "学子", "老板",
+    "主播", "班主任", "当事人", "住户", "居民", "孕妇", "老板",
     "员工", "顾客", "会员", "父子", "兄妹", "遇难", "死亡", "受伤", "致死",
     "致残", "遭", "被骗", "退款", "维权", "索赔", "失联", "被困", "暗访",
     "曝光", "起底", "诈骗", "跑路", "中毒", "火灾", "事故", "纠纷", "投诉",
@@ -250,9 +258,20 @@ FOCUS_KEEP = (
     "乱象", "套路", "困境", "难题", "折射", "追问", "问责", "缺位", "漏洞",
     "争议", "叫停", "被罚", "违规", "违法", "刑责", "追责", "埋尸", "警惕",
     "违规宣传", "罚款", "伪造",
+    # 公共空间占用 / 消防隐患类结构性问题：无具体人物但确属民生治理争议，
+    # 「栏目更新」兜底稿需放行（定向检索落地「楼道堆物屡禁不止」时发现漏接）
+    "堆物", "屡禁不止", "消防通道", "疏散通道", "占道", "堵塞",
+    "专项巡察", "安全隐患", "联合执法", "拒不清理",
     # 平台处置/热搜相关争议稿：避免「栏目更新」兜底时被正向白名单误删
     "热搜", "撤热搜", "撤搜", "词条", "删帖", "控评", "限流", "屏蔽",
     "禁言", "话题被撤", "平台通报", "舆情", "下架",
+)
+# 「典型案例 / 公布一批 / 执法案例」既用于政务宣传，也用于监管通报。仅当标题同时
+# 含下面这些具体违法事实词时才放行，避免为了接住监督稿而把宣传稿整体放进 FOCUS_HARD。
+REGULATORY_CASE_MARKERS = (
+    "违法广告", "违法违规", "罚没", "查处", "行政处罚", "被罚", "通报批评",
+    "弄虚作假", "篡改原始", "伪造记录", "虚假检测", "出具虚假", "数据造假",
+    "超标排放", "偷排", "立案调查", "责令整改", "停业整顿",
 )
 FOCUS_ENABLED = True
 FRESH_MODE = False  # --fresh 时丢弃历史 crawled，仅保留本次抓取结果
@@ -395,6 +414,7 @@ ENTERTAINMENT_MARKERS = (
     "杀青", "定档", "上映", "新专辑", "单曲", "春晚", "跨年", "晚会", "剧照",
     "花絮", "片场", "客串", "代言人", "热播", "收视", "角色", "应援", "打榜",
     "超话", "星光大赏", "品牌之夜", "乐享会", "银幕", "短剧",
+    "旧照曝光", "隔代遗传", "配置曝光", "机模曝光", "父子旧照",
 )
 ENTERTAINMENT_EXEMPT = re.compile(
     r"(事故|纠纷|维权|调查|曝光|通报|回应|判决|获刑|刑拘|立案|遇难|身亡|死亡|失联|"
@@ -406,8 +426,45 @@ ENTERTAINMENT_EXEMPT = re.compile(
 )
 
 
+ENT_FORCE = ("旧照曝光", "隔代遗传", "配置曝光", "机模曝光", "父子旧照", "近况曝光",
+             "生图曝光", "被偶遇", "现身机场")
+
+
+# 产品/车型发布稿：以「官图/谍照/配置/上市」等发布结构词识别，不再逐词追新车型
+PRODUCT_PROMO_MARKERS = ("官图", "量产版", "官宣图", "谍照", "实拍图", "申报图", "机模曝光",
+                         "配置曝光", "车型曝光", "万元起", "正式上市", "开启预售", "首发亮相",
+                         "售价公布", "新车上市", "发布会亮相")
+PRODUCT_PROMO_EXEMPT = ("事故", "召回", "处罚", "投诉", "维权", "调查", "违规", "违法", "虚假",
+                        "争议", "质疑", "涨价", "收费", "回应", "通报", "网友", "记者", "实测",
+                        "患者", "落地", "治理", "查处", "立案", "诈骗", "起火", "自燃", "缺陷")
+
+
+def is_product_promo(x):
+    t = x.get("title", "")
+    return any(k in t for k in PRODUCT_PROMO_MARKERS) and not any(k in t for k in PRODUCT_PROMO_EXEMPT)
+
+
+# 纯统计数据发布稿（「前11月职工医保缴费收入增长6.9%」）不是事件报道：
+# 只有数字与同比，没有具体人物、事件或争议。用结构判定而非逐词枚举，
+# 并复用 POSITIVE_EXEMPT 的问题信号豁免，保护「基金被挪用」「缴费纠纷」等真监督稿。
+STATS_RELEASE_RE = re.compile(
+    r"(?:前\d+月|前\d+季度|上半年|全年|同比|累计).{0,24}"
+    r"(?:缴费收入|基金收入|参保人数|参保规模|收支|结余|总量).{0,12}(?:增长|下降|达|为)\s*\d"
+    r"|(?:缴费收入|基金收入|参保人数|参保规模).{0,12}(?:增长|同比|达)\s*\d"
+    r"|增长\d+(?:\.\d+)?%"
+)
+
+
+def is_stats_release(x):
+    t = x.get("title", "")
+    return bool(STATS_RELEASE_RE.search(t)) and not POSITIVE_EXEMPT.search(t)
+
+
 def is_entertainment_news(x):
     t = x.get("title", "")
+    # 强娱乐/营销词不受「曝光」等通用豁免词保护，否则八卦与机型曝光会绕过剔除
+    if any(k in t for k in ENT_FORCE):
+        return True
     return any(k in t for k in ENTERTAINMENT_MARKERS) and not ENTERTAINMENT_EXEMPT.search(t)
 
 
@@ -421,12 +478,24 @@ def is_social_focus(x):
     if not FOCUS_ENABLED:
         return True
     t = x.get("title", "")
+    if len(t.strip()) < 8 or t.strip().startswith("-->"):
+        return False  # 列表页残留的导航/栏目碎片，不是稿件标题
+    # 列表页标题被截断的碎片（如「违规交易电力！波及五大发电集团，...」）不是完整稿件
+    if t.rstrip().endswith(("...", "…", "，...")) and len(t) < 60:
+        return False
     if is_positive_report(x):
+        return False
+    if is_stats_release(x):
         return False
     if is_entertainment_news(x):
         return False
+    if is_product_promo(x):
+        return False
     if any(k in t for k in FOCUS_HARD):
-        if not ("新规" in t and (any(k in t for k in FOCUS_HARD_EXEMPT) or any(k in t for k in FOCUS_PEOPLE))):
+        # 「典型案例 / 公布一批」也用于政务宣传，但监管通报类（违法广告、处罚、罚没、查处）
+        # 属民生监督报道，应放行；其余仍按原口径排除。
+        case_exempt = any(k in t for k in REGULATORY_CASE_MARKERS)
+        if not case_exempt and not ("新规" in t and (any(k in t for k in FOCUS_HARD_EXEMPT) or any(k in t for k in FOCUS_PEOPLE))):
             return False
     if any(k in t for k in FOCUS_SOFT) and not any(k in t for k in FOCUS_PEOPLE):
         return False
@@ -790,7 +859,9 @@ def normalize_topics(x):
     重新匹配 6 大类，原始细标签保留在 tags_raw 便于追溯。
     """
     raw = x.get("topics", [])
-    text = x.get("title", "") + " " + " ".join(raw) + " " + " ".join(x.get("tags_raw", []))
+    # 类别名本身不能当匹配文本，否则旧标签会自证命中（如组名里的「弱势」）
+    fine = [t for t in raw if t not in KEYWORDS]
+    text = x.get("title", "") + " " + " ".join(fine) + " " + " ".join(x.get("tags_raw", []))
     return match_topics(text)
 
 
@@ -959,7 +1030,22 @@ def crawl(data, days, max_per_source):
         print("→ 抓取 {} [{}]".format(src["name"], kind))
         # 名单批量源是跨域轻量探测，用短超时、不重试，避免个别站点拖慢整轮
         light = bool(src.get("light"))
-        body = fetch(src["url"], timeout=5 if light else 15, retry=0 if light else 1)
+        url = src["url"].replace("{date}", TODAY).replace("{yesterday}", date_from_relative("1天前"))
+        # 按日期归档回溯：archive_days=N 时抓近 N 天的同一栏目页并合并解析，
+        # 避免「首页快照 + 当天没抓到就永久错过」的结构性漏接。
+        archive_days = int(src.get("archive_days", 0) or 0)
+        urls = [url]
+        if archive_days > 1 and "{date}" in src["url"]:
+            urls = [src["url"].replace("{date}", date_from_relative("{}天前".format(k)))
+                    for k in range(archive_days)]
+        bodies = []
+        for u in urls:
+            one = fetch(u, timeout=5 if light else 15, retry=0 if light else 1)
+            if one:
+                bodies.append(one)
+            if len(urls) > 1:
+                time.sleep(0.2)
+        body = "\n".join(bodies)
         if not body:
             continue
         got = [x for x in parser(body, src) if x]
@@ -1013,6 +1099,76 @@ def crawl(data, days, max_per_source):
             len(merged), len(out), len(merged) - len(out)))
         out = merged
     return out
+
+
+def load_search_targets(role="target"):
+    """读取定向检索真值清单（纯本地，不联网）。
+
+    清单是「搜索式召回」的可复现载体：Agent 侧用外部检索确认直链与发布日期后写入，
+    采集器只负责按统一准入把 role=target 的条目并入新闻流；role=evidence 是同题佐证/
+    政务通报原文，不入库，避免同题重复或把非许可单位当成媒体接入。
+    """
+    if not os.path.exists(SEARCH_TARGETS_FILE):
+        return []
+    out = []
+    with open(SEARCH_TARGETS_FILE, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                r = json.loads(line)
+                if r.get("role", "target") == role:
+                    out.append(r)
+    return out
+
+
+def ingest_search_targets(data):
+    """把定向检索真值按与自动抓取完全相同的准入口径 upsert 进 crawled。
+
+    不绕过任何规则：日期合法性、形态归类、标签归一化、社会民生聚焦、媒体准入
+    全部复用同一套函数；被拒条目只打印原因，不写库。按 URL 幂等 upsert，
+    因此 --no-fetch 重建与每轮联网采集都会把清单条目补回，反爬频道不再永久漏接。
+    """
+    targets = load_search_targets()
+    if not targets:
+        return 0, []
+    policy = data.get("media_policy", {})
+    crawled = data.setdefault("crawled", [])
+    by_url = {x["url"]: i for i, x in enumerate(crawled) if x.get("url")}
+    added, rejected = 0, []
+    for t in targets:
+        url = t.get("url", "")
+        try:
+            datetime.strptime(t["date"], "%Y-%m-%d")
+        except (KeyError, ValueError, TypeError):
+            rejected.append((url, "日期缺失或非法"))
+            continue
+        if not url.startswith(("http://", "https://")):
+            rejected.append((url, "URL 非法"))
+            continue
+        item = {
+            "date": t["date"], "date_source": "published",
+            "media": t.get("media", ""), "type": t.get("type", "官媒"),
+            "column": t.get("column", "定向检索"), "title": t.get("title", ""),
+            "form": classify_form(t.get("title", "")), "topics": [], "url": url,
+            "tags_raw": list(t.get("tags_raw", [])),
+            "note": t.get("note", ""), "source": "定向检索",
+            "query": t.get("query", ""), "verified_on": t.get("verified_on", ""),
+        }
+        item["topics"] = normalize_topics(item)
+        if not is_social_focus(item):
+            rejected.append((url, "未通过社会民生聚焦准入"))
+            continue
+        if not is_allowed_media(item, policy):
+            rejected.append((url, "未通过媒体准入"))
+            continue
+        item["media_level"] = media_level(item["media"], url, policy)
+        if url in by_url:
+            crawled[by_url[url]] = item
+        else:
+            by_url[url] = len(crawled)
+            crawled.append(item)
+            added += 1
+    return added, rejected
 
 
 def all_items(data, apply_focus=True):
@@ -1603,6 +1759,12 @@ def main():
     if not args.no_fetch:
         data["crawled"] = crawl(data, args.days, args.max_per_source)
         data["last_crawled"] = TODAY
+    # 搜索式召回落地：本地真值清单，--no-fetch 重建时同样执行，保证可复现
+    recalled, rejected = ingest_search_targets(data)
+    if recalled or rejected:
+        print("✓ 定向检索召回：新增 {} 条，拒绝 {} 条".format(recalled, len(rejected)))
+        for u, why in rejected:
+            print("   ! {} ({})".format(why, u[:90]))
     # updated = 看板/CSV 落盘时间（每次运行都刷新，含 --no-fetch 重建）；
     # last_crawled = 最近一次真正联网抓取的时间，两者分开避免误以为数据抓过新的
     data.setdefault("last_crawled", previous_updated)

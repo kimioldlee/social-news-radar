@@ -32,6 +32,9 @@ import track_hot_lists as hl  # noqa: E402
 TZ = timezone(timedelta(hours=8))
 LINK_THRESHOLD = 0.30
 EXTERNAL_YEARS = 5  # 库外相似候选的时间范围（近 5 年）
+EXTERNAL_MAIN = 0.28    # 库外主推荐线
+EXTERNAL_LOW = 0.22     # 库外低置信折叠区下限
+EXTERNAL_MIN_SIGNALS = 2  # 至少 2 个独立信号（问题类型 + 概念/标签/线索）
 
 
 def esc(s):
@@ -79,15 +82,15 @@ CLUE_CONCEPTS = {
     "司法争议": ("开庭", "判决", "获刑", "起诉", "立案", "上诉", "改判", "无罪",
              "抗诉", "错案", "羁押", "索赔", "再审", "一审", "二审"),
     "劳动权益": ("裁员", "降薪", "调岗", "工伤", "社保", "软裁员", "劳动争议", "超龄", "赡养"),
-    "教育负担": ("校服", "学生", "教师", "校园", "升学", "作业", "幼儿园", "补课", "收费"),
-    "平台治理": ("热搜", "撤搜", "控评", "限流", "删帖", "禁言", "封号", "下架", "词条", "舆情"),
-    "住房物业": ("物业", "业主", "违建", "扰民", "噪音", "拆迁", "补偿", "公租房", "烂尾"),
+    "教育负担": ("校服", "学生家长", "学生投诉", "学生负担", "教师", "校园", "升学", "作业", "幼儿园", "补课", "收费"),
+    "平台治理": ("热搜榜", "撤搜", "控评", "平台限流", "删帖", "禁言", "封号", "下架", "热搜词条", "舆情"),
+    "住房物业": ("物业", "业主投诉", "业主维权", "违建", "噪音扰民", "噪音", "拆迁", "补偿", "公租房", "烂尾"),
     "诈骗黑产": ("诈骗", "碰瓷", "催款律师函", "电信网络诈骗", "投资骗局", "黑产", "偷拍",
              "职业打假", "传销", "薅羊毛", "骗保", "杀猪盘", "虚假律师函", "冒充"),
     "弱势救助": ("低保", "失能", "寻人", "摆摊", "八旬", "残疾人", "因病致贫", "五保", "孤寡"),
     "食药安全": ("食品安全", "药品", "过期", "添加剂", "保健品", "召回", "抽检", "诺如",
              "病死猪", "临期", "不合格"),
-    "交通出行": ("公交车", "地铁", "高铁", "出租车", "网约车", "客车", "骑行", "电动车",
+    "交通出行": ("公交车", "地铁", "高铁", "出租车", "网约车", "客车", "骑行", "电动自行车",
              "拼客", "宰客", "交通"),
 }
 CONCEPT_OF = {w: c for c, ws in CLUE_CONCEPTS.items() for w in ws}
@@ -122,7 +125,7 @@ EVENT_ALIASES = (
     ("麻酱米线",),
     ("咸阳护工", "护工虐待", "19天新生儿"),
     ("未开放文保", "违规访古"),
-    ("流浪猫狗成赚钱工具", "宠物险骗保案", "宠物险变", "流浪猫狗骗保", "编造成骨折", "伪造病历骗保"),
+    ("流浪猫狗成赚钱工具", "宠物险骗保案", "宠物险变", "流浪猫狗骗保", "编造成骨折", "伪造病历骗保", "骗保生意经"),
 )
 POWER_BANK_EVENT = "power-bank-flight-standard-202612"
 # 同一轮充电宝乘机标准讨论中反复出现的 Regulatory 词；单独出现产品名不触发。
@@ -142,6 +145,11 @@ def event_key(item):
 
 def same_event(a, b, A, B):
     """优先使用明确的事件键；缺少键时使用既有别名和标题重合启发式。"""
+    # 定向检索的库外候选可显式声明「与某基准属于不同事件」，避免共享类别词被误判为同题。
+    da = a.get("different_event_from") or []
+    db = b.get("different_event_from") or []
+    if b.get("url") in da or a.get("url") in db:
+        return False
     ea, eb = event_key(a), event_key(b)
     if ea and eb:
         return ea == eb
@@ -162,7 +170,7 @@ def same_event(a, b, A, B):
 
 # 事件/问题类型：相关性判定最关键的维度（比「教育负担」这类大类细得多）
 PROBLEM_TYPES = {
-    "信息倒卖泄露": ("学生信息", "个人信息", "信息被", "信息倒卖", "倒卖", "泄露", "数据泄露",
+    "信息倒卖泄露": ("学生信息", "个人信息", "未成年人信息", "公民个人信息", "万条", "信息被", "信息倒卖", "倒卖", "泄露", "数据泄露",
                "贩卖信息", "隐私", "上千万条", "爬虫", "非法获取", "侵犯公民个人信息"),
     "薪资拖欠": ("欠薪", "被欠薪", "发不出工资", "薪资延迟", "克扣工资", "加班费", "讨薪",
              "拖欠工资", "工资没发", "国庆三薪", "工资未发"),
@@ -180,9 +188,10 @@ PROBLEM_TYPES = {
                "临期", "添加剂", "窜稀", "腹泻", "过期", "抽检", "不合格"),
     "事故灾害": ("地震", "火灾", "坍塌", "中毒", "坠楼", "车祸", "溺水", "井喷", "起火", "爆炸", "爆燃",
              "泄漏", "翻扣", "倾覆", "事故调查报告", "遇难", "身亡", "隐患", "伤亡"),
-    "物业违建": ("物业", "业主", "违建", "防盗门", "楼道", "业委会", "维修资金", "门禁", "扰民", "噪音"),
-    "交通出行": ("公交车", "地铁", "高铁", "出租车", "网约车", "客车", "骑行", "电动车", "拼客", "宰客"),
-    "司法错案": ("错案", "抗诉", "改判无罪", "羁押", "再审", "无罪", "受贿案", "获刑", "一审", "二审"),
+    "物业违建": ("物业", "业主投诉", "业主维权", "业主起诉", "业主称", "违建", "防盗门", "楼道",
+             "业委会", "维修资金", "门禁", "噪音扰民", "噪音"),
+    "交通出行": ("公交车", "地铁", "高铁", "出租车", "网约车", "客车", "骑行", "电动自行车", "拼客", "宰客"),
+    "司法错案": ("错案", "抗诉", "改判无罪", "羁押", "再审", "无罪", "申诉", "平反"),
     "劳动工伤": ("工伤", "社保", "裁员", "降薪", "调岗", "超龄", "劳动争议"),
     "家庭赡养纠纷": ("非亲生", "赡养", "抚养费", "骨灰房", "过户房屋"),
     "平台热搜治理": ("撤热搜", "撤搜", "控评", "平台限流", "删帖", "禁言", "封号", "热搜榜", "热搜词条", "平台处置", "舆情治理", "热搜治理"),
@@ -213,6 +222,39 @@ PROBLEM_TYPES = {
     "冤错案平反": ("改判无罪", "无罪判决", "国家赔偿", "再审改判", "冤错", "错案"),
     "宠物险骗保": ("宠物险", "宠物医疗保险", "宠物医疗险", "宠物医院", "伪造病历", "编造成骨折"),
     "宠物险理赔纠纷": ("拒赔", "理赔难", "续保难", "定点医院", "花式拒赔", "理赔投诉"),
+    # —— 2026-12-28 黄金集专用细分类型：让基准与同类报道共享稀有类型，绕开场景词歧义 ——
+    "遗传资源走私": ("孕妇血样", "血样走私", "人类遗传资源", "遗传资源材料", "非法性别鉴定"),
+    "车辆召回诈骗": ("车辆召回", "汽车召回", "召回理赔", "召回短信"),
+    "化妆品虚假宣传": ("化妆品", "护肤品", "面膜", "美妆", "抗衰", "违规宣传"),
+    "网约车租赁纠纷": ("租赁网约车", "网约车租赁", "套路租", "退车定损", "押金克扣", "租车公司"),
+    "医保套现骗保": ("异地套现", "医保套现", "空刷", "套刷", "回流药", "医保基金"),
+    "封闭训练营事故": ("减肥训练营", "减脂营", "封闭训练", "减脂训练营"),
+    # —— 手法级二级类型（2026-12-28）：宽泛类型之上按作案手法 / 事故形态细分 ——
+    "公益配捐诈骗": ("配捐", "大病筹款", "众筹诈骗", "白血病配捐", "善款", "公益诈骗", "筹款平台", "善款抽成"),
+    "养老涉老诈骗": ("养老诈骗", "涉老", "老年人诈骗", "保健品诈骗", "涉老诈骗", "老年骗局", "保健品骗局"),
+    "游戏交易诈骗": ("游戏账号", "游戏交易", "代练", "充值诈骗", "游戏陷阱", "游戏充值", "账号交易", "未成年人充值"),
+    "直播拆卡诈骗": ("拆卡", "直播拆卡", "直播间诈骗", "大奖是坑", "卡牌直播", "盲盒直播"),
+    "电信网络诈骗": ("电信网络诈骗", "冒充客服", "刷单返利", "退费名义", "诈骗信息"),
+    "合同商业诈骗": ("合同诈骗", "骗婚", "冒充央企", "伪造公章", "中转仓储"),
+    "论文代写黑产": ("论文销售", "代写服务", "论文代写", "学术不端", "论文买卖"),
+    "技术秘密窃密": ("技术秘密", "窃密", "涉国家战略", "偷拍的两张图", "商业秘密", "离职泄密"),
+    "火灾爆炸事故": ("火灾", "爆燃", "爆炸", "起火", "烟花爆炸"),
+    "地震地质灾害": ("地震", "震中", "泥石流", "余震"),
+    "跌落触电事故": ("跌落", "触电", "人字梯", "私拉电网", "高压线", "触电身亡"),
+    "中毒窒息事故": ("中毒", "烧炭", "一氧化碳", "通风不畅", "窒息"),
+    "医保基金与政策": ("医保目录", "医保报销", "医保工作", "医保缴费", "医保支付",
+                  "一药双价", "骗保犯罪", "医保骗保", "医保基金", "医保药品目录",
+                  "医保账本", "医保钱包", "跨省共济", "个人账户", "CAR-T", "抗癌针",
+                  "创新药价格", "医保价值支付", "医保获得感", "医保费收入"),
+    "残疾人权益保障": ("残疾人", "残疾男子", "无薪劳动", "人行绿灯", "无障碍", "残障", "听障"),
+    "社保劳动权益": ("分层社保", "社保挂靠", "降薪", "缩短工时", "工作时长", "不降薪"),
+    "交通坠楼事故": ("车祸", "撞身亡", "坠楼", "栏杆断裂", "渔船翻扣", "好意同乘", "CT摔落"),
+    "充电宝自燃事故": ("充电宝自燃", "充电宝冒烟", "随身充电宝", "充电宝起火", "移动火源"),
+    "药品价格治理": ("一药双价", "药价", "药品价格", "阴阳价格", "量价比较", "集采药", "挂网价"),
+    "出租车计价违规": ("出租车", "宰客", "计价器", "绕路", "打票机", "短途票", "违规议价"),
+    # —— 抽检真值族（2026-12-28）：共同饮酒侵权案是多地法院反复出现的同类不同事件 ——
+    "共同饮酒侵权责任": ("同饮者", "共同饮酒", "共饮者", "共饮人", "劝酒", "酒局",
+                   "醉酒骑行", "安全保障义务", "未尽照顾", "护送义务"),
 }
 STANDARD_TRANSITION = "新标准落地：旧产品过渡与换购负担"
 
@@ -230,6 +272,15 @@ def problem_set(item):
         got.add(STANDARD_TRANSITION)
     got.update(item.get("problems") or ())
     return got
+
+
+# 易被单个宽泛类型凑成伪相关的类别：单独命中且无概念/线索词时需要更高分数
+WEAK_TYPES = {"金融债务", "司法错案", "预付退款纠纷", "事故灾害", "医疗医患", "诈骗黑产"}
+# 只描述「人群 / 场景」而非具体问题的类型：单独共享它们不构成相似（主体相同 ≠ 问题相同）
+SCENE_TYPES = {"弱势救助", "医疗医患", "劳动工伤", "交通出行", "环境气象", "金融债务", "教育负担"}
+# 已在多轮复盘中确认有子串歧义的短词：仍可用于召回/打标，但不得当作「独立证据」
+AMBIGUOUS_WORDS = {"业主", "扰民", "电动车", "学生", "限流", "词条", "热搜", "曝光",
+                   "学子", "野生动物", "保障", "弱势", "个人", "企业", "消费者", "平台"}
 
 
 def build_similar(news, keywords, top_n=6, min_score=0.35):
@@ -285,15 +336,29 @@ def build_similar(news, keywords, top_n=6, min_score=0.35):
             # bigram 不再作为正向相似度（高重合意味着同题转载），只用于同题排除
             s = 0.45 * pscore + 0.25 * gs + 0.15 * ts + 0.05 * (1 if n.get("form") == m.get("form") else 0) + 0.10 * cs
             # 宁缺毋滥：仅靠一个宽泛大类（司法争议/公共安全）且无具体线索词不算相关
-            if len(g) == 1 and next(iter(g)) in wide and not c:
+            # 宽泛概念单独命中本应剔除；但若同时共享 ≥2 个问题类型且其中含稀有具体类型
+            # （如 宠物险骗保 + 诈骗黑产），说明证据已足够，不应被概念门槛误杀。
+            if len(g) == 1 and next(iter(g)) in wide and not c and not (
+                    len(pr) >= 2 and any(pidf(x) >= 0.6 for x in pr)):
                 continue
             # 「司法错案」「事故灾害」等高频类型单独命中时，会把受贿案与猪肉注水案硬凑成一类；
             # 必须另有具体概念/线索/标签或第二个问题类型支撑。
             if len(pr) == 1 and pdf[next(iter(pr))] > 15 and not c and not t and len(g) <= 1:
                 continue
+            # 概念/线索若只是问题类型名的另一种映射（如 p=诈骗黑产、g=诈骗黑产、c=诈骗），
+            # 不算独立证据；否则「4 个信号」其实是同一个词，会撑起泛凑的伪相关。
+            def independent(w):
+                return w not in AMBIGUOUS_WORDS and not any(w == q or w in q or q in w for q in pr)
+            g_indep = {w for w in g if independent(w)}
+            c_indep = {w for w in c if independent(w)}
+            if pr and all(q in SCENE_TYPES for q in pr) and not g_indep:
+                continue  # 仅共享人群/场景类，且无具体概念支撑
+            if len(pr) == 1 and next(iter(pr)) in WEAK_TYPES and not g_indep and not c_indep and s < 0.55:
+                continue
             if s >= min_score:
                 cand.append({"i": j, "s": round(s, 2), "t": sorted(t),
-                             "c": sorted(c)[:4], "g": sorted(g), "p": sorted(pr)})
+                             "c": sorted(c)[:4], "g": sorted(g), "p": sorted(pr),
+                             "sig": 1 + (1 if g_indep else 0) + (1 if t else 0) + (1 if c_indep else 0)})
         out[str(i)] = sorted(cand, key=lambda x: -x["s"])[:top_n]
     return out
 
@@ -354,24 +419,30 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
     external = kept_external
     # 库外候选：不要求入库，只要内容属性（概念/标签/标题）相似即可
     combined = news + external
-    # 库外候选由定向检索产生、数量少且已按概念筛选，阈值略低于库内
-    all_sim = build_similar(combined, data.get("keywords", {}), top_n=20, min_score=0.28) if external else {}
-    external_similar = {}
+    # 库外分层：主推荐（≥0.28）与低置信折叠区（0.22–0.28），两者都要求 ≥2 个独立信号。
+    # 分数只用于排序，是否展示由「共享具体问题类型 + 独立信号数」决定。
+    all_sim = build_similar(combined, data.get("keywords", {}), top_n=30,
+                            min_score=EXTERNAL_LOW) if external else {}
+    external_similar, external_low_similar = {}, {}
     same_event_reports = {}
     for i in range(len(news)):
-        seen_ev, picked = set(), []
+        seen_ev, picked, low = set(), [], []
         for r in all_sim.get(str(i), []):
-            if r["i"] < len(news):
+            if r["i"] < len(news) or r.get("sig", 1) < EXTERNAL_MIN_SIGNALS:
                 continue
             ev = external[r["i"] - len(news)].get("event_id")
             key = ev or ("idx" + str(r["i"]))
             if key in seen_ev:
                 continue
             seen_ev.add(key)
-            picked.append(r)
-            if len(picked) >= 6:
-                break
+            if r["s"] >= EXTERNAL_MAIN:
+                if len(picked) < 6:
+                    picked.append(r)
+            elif len(low) < 6:
+                low.append(r)
         external_similar[str(i)] = picked
+        if low:
+            external_low_similar[str(i)] = low
         base = news[i]
         A = bigrams(base["title"])
         # 已确认的库内同题稿、采集时合并的转载，以及库外同题稿分开于推荐展示。
@@ -386,8 +457,25 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
                 reports.append({k: e.get(k, "") for k in ("title", "date", "media", "url")})
         if reports:
             same_event_reports[str(i)] = reports
+    build_similar_news = build_similar(news, data.get("keywords", {}))
+
+    def payload_similar_has(k):
+        return bool(build_similar_news.get(k) or external_similar.get(k) or external_low_similar.get(k))
+
+    no_reason = {}
+    for i, x in enumerate(news):
+        k = str(i)
+        if payload_similar_has(k):
+            continue
+        if same_event_reports.get(k):
+            no_reason[k] = "same_event_only"
+        elif not problem_set(x):
+            no_reason[k] = "no_problem_type"
+        else:
+            no_reason[k] = "no_candidate"
     payload = {
         "generated": datetime.now(TZ).isoformat(timespec="seconds"),
+        "no_reason": no_reason,
         "news": news,
         "keywords": data.get("keywords", {}),
         "window": data.get("window", {}),
@@ -403,9 +491,13 @@ def build(news_path, hot_dir, out_path, threshold=LINK_THRESHOLD,
             "span": (min((s["ts"] for s in snaps), default="")[:16].replace("T", " ")
                      + " ~ " + max((s["ts"] for s in snaps), default="")[:16].replace("T", " ")),
         },
-        "similar": build_similar(news, data.get("keywords", {})),
+        "similar": build_similar_news,
         "external": external,
         "external_similar": external_similar,
+        "external_low_similar": external_low_similar,
+        "external_main_score": EXTERNAL_MAIN,
+        "external_low_score": EXTERNAL_LOW,
+        "external_min_signals": EXTERNAL_MIN_SIGNALS,
         "same_event_reports": same_event_reports,
         "external_years": int(external_years),
         "external_expired": external_expired,
@@ -499,7 +591,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <div id="view"></div>
 <details class="panel note"><summary>数据口径与方法</summary><br>
 <b>两个数据流</b>：民生新闻来自 <code>news_data.json</code>（由 <code>collect_news.py</code> 生成，含社会民生聚焦、正面报道剔除、娱乐新闻剔除、媒体级别与区县级过滤）；热榜下撤来自 <code>hot_list_tracking/</code>（由 <code>track_hot_lists.py</code> 每 10 分钟轮询百度 / 微博 / 抖音 / 知乎公开榜单，记录词条首次与末次在榜时间）。<br>
-<b>相似新闻模块</b>：任何入库民生新闻都可以作基准，不需要上过热搜。相似新闻必须是<b>不同事件，且共享具体问题类型</b>。按问题类型 45%、概念 25%、主题 15%、报道形态 5%、线索词 10% 打分；库内阈值 0.35、库外 0.28。只共享产品名或泛词不算相似；无合格推荐时明确提示。搜索和筛选作用于基准候选；只剩一条时自动选中，多条时可在下拉框选择，也可从民生新闻卡片点「找相似新闻」。<br>
+<b>相似新闻模块</b>：基准新闻下拉<b>只列出有相似新闻的稿件</b>（库内 / 库外主 / 低置信任一非空，同题报道不计入），不需要上过热搜；无相似新闻的稿件不在下拉中显示，民生新闻卡片上也不显示「找相似新闻」按钮。相似新闻必须是<b>不同事件，且共享具体问题类型</b>。按问题类型 45%、概念 25%、主题 15%、报道形态 5%、线索词 10% 打分；库内阈值 0.35；库外分层展示：主推荐 ≥0.28，低置信折叠区 0.22–0.28，两者都要求至少 2 个独立信号（具体问题类型 + 概念/标签/线索），分数只用于排序。只共享产品名或泛词不算相似；无合格推荐时明确提示。搜索和筛选作用于基准候选；只剩一条时自动选中，多条时可在下拉框选择，有相似新闻的稿件可在民生新闻卡片点「找相似新闻」跳转。<br>
 <b>库外候选与同题报道</b>：库外候选来自近 <span id="extYears"></span> 年的定向检索，不改变民生新闻库。从库内、库外匹配的同一事件稿件单列在「同题报道」，不计入推荐。优先按事件标识归组；缺少标识时用别名或标题重合识别。标题重合不增加推荐分。<br>
 <b>热榜下撤</b>：每 10 分钟抓百度 / 微博 / 抖音 / 知乎公开榜单前 50 条，轮询只能观测在榜时长区间 [末次−首次, 检测−首次]，以<b>上界 &lt; 120 分钟</b>判定「不到两小时下撤」。由于只看前 50 条，词条在 50 名附近抖动会掉出再回来，因此按「平台 + 词条」合并成一行：<b>上榜 N 次</b>表示中途掉出后重新上榜，时长分列「单次最短 / 单次最长」，只要有一次上界 &lt; 120 分钟即列入。<br>
 <b>统一剔除</b>：热榜按白名单口径只保留命中社会民生问题信号的词条（其余娱乐/体育/营销/科普/时政等一律剔除），正面报道、区县级融媒在新闻流过滤，融合页不重复放宽；非民生词条累计剔除数见 KPI。<br>
@@ -509,8 +601,8 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 <script id="payload" type="application/json">__PAYLOAD__</script>
 <script>
 const D=JSON.parse(document.getElementById('payload').textContent);
-const N=D.news,H=D.hot.episodes,S=D.similar||{},E=D.external||[],ES=D.external_similar||{},SE=D.same_event_reports||{};
-let VIEW='news',BASE='',TOPICS=new Set(),AUTO_BASE=true;
+const N=D.news,H=D.hot.episodes,S=D.similar||{},E=D.external||[],ES=D.external_similar||{},EL=D.external_low_similar||{},SE=D.same_event_reports||{};
+let VIEW='news',BASE='',TOPICS=new Set(),AUTO_BASE=true,FORCE_BASE=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=D.updated||D.generated.slice(0,10);
@@ -535,32 +627,38 @@ function baseMatch(x){
   if(q){const s=[x.title,x.media,x.column,x.note,(x.topics||[]).join(' ')].join(' ').toLowerCase();if(!s.includes(q))return false;}
   return true;
 }
+function hasSimilarBase(i){
+  const k=String(i);
+  return !!((S[k]||[]).length||(ES[k]||[]).length||(EL[k]||[]).length);
+}
 function fillBaseOptions(){
   const dr=$('fBaseDate').value,box=$('fBase'),keep=BASE;
   box.innerHTML='<option value="">选择基准新闻…</option>';
-  let idx=[...N.keys()].filter(i=>baseMatch(N[i]));
+  // 只列出有相似新闻（库内 / 库外主 / 低置信）的基准；同题报道不计入
+  let idx=[...N.keys()].filter(i=>baseMatch(N[i])&&hasSimilarBase(i));
   if(dr!=='all')idx=idx.filter(i=>dateOK(N[i].date,dr));
   idx.sort((a,b)=>(N[b].date||'').localeCompare(N[a].date||''));
   idx.forEach(i=>{const o=document.createElement('option');o.value=String(i);o.textContent=(N[i].date||'—').slice(0,10)+' · '+N[i].title.slice(0,36);box.appendChild(o);});
   if(idx.some(i=>String(i)===keep)){box.value=keep;}
+  else if(FORCE_BASE&&keep!==''&&N[parseInt(keep,10)]){box.value=keep;}
   else if(AUTO_BASE&&idx.length===1){BASE=String(idx[0]);box.value=BASE;}
   else {BASE='';box.value='';}
   return idx;
 }
-function selectBase(i){AUTO_BASE=false;BASE=String(i);render();}
+function selectBase(i){AUTO_BASE=false;FORCE_BASE=false;BASE=String(i);render();}
 fillBaseOptions();
-$('fBase').addEventListener('change',()=>selectBase($('fBase').value));
-$('fBaseDate').addEventListener('change',()=>{AUTO_BASE=true;render();});
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(y=>y.classList.remove('on'));b.classList.add('on');VIEW=b.dataset.v;$('fBase').style.display=VIEW==='similar'?'':'none';$('fBaseDate').style.display=VIEW==='similar'?'':'none';AUTO_BASE=true;render();});
-['q','fDate','fLevel','fPlat','fForm'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',()=>{AUTO_BASE=true;render();}));
-$('reset').onclick=()=>{$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fPlat').value='';$('fForm').value='';BASE='';$('fBase').value='';$('fBaseDate').value='all';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));AUTO_BASE=false;fillBaseOptions();render();};
-function goSimilar(i){$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fForm').value='';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));$('fBaseDate').value='all';AUTO_BASE=false;fillBaseOptions();BASE=String(i);$('fBase').value=BASE;$('fBaseDate').style.display='';document.querySelectorAll('.tab').forEach(y=>y.classList.toggle('on',y.dataset.v==='similar'));VIEW='similar';$('fBase').style.display='';render();window.scrollTo({top:0,behavior:'smooth'});}
+$('fBase').addEventListener('change',()=>{FORCE_BASE=false;selectBase($('fBase').value);});
+$('fBaseDate').addEventListener('change',()=>{AUTO_BASE=true;FORCE_BASE=false;render();});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(y=>y.classList.remove('on'));b.classList.add('on');VIEW=b.dataset.v;$('fBase').style.display=VIEW==='similar'?'':'none';$('fBaseDate').style.display=VIEW==='similar'?'':'none';AUTO_BASE=true;FORCE_BASE=false;render();});
+['q','fDate','fLevel','fPlat','fForm'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',()=>{AUTO_BASE=true;FORCE_BASE=false;render();}));
+$('reset').onclick=()=>{$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fPlat').value='';$('fForm').value='';BASE='';$('fBase').value='';$('fBaseDate').value='all';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));AUTO_BASE=false;FORCE_BASE=false;fillBaseOptions();render();};
+function goSimilar(i){$('q').value='';$('fDate').value='all';$('fLevel').value='';$('fForm').value='';TOPICS=new Set();document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));$('fBaseDate').value='all';AUTO_BASE=false;FORCE_BASE=true;fillBaseOptions();BASE=String(i);$('fBase').value=BASE;$('fBaseDate').style.display='';document.querySelectorAll('.tab').forEach(y=>y.classList.toggle('on',y.dataset.v==='similar'));VIEW='similar';$('fBase').style.display='';render();window.scrollTo({top:0,behavior:'smooth'});}
 function newsList(){
   const arr=N.filter(x=>common(x)&&dateOK(x.date)&&(!$('fForm').value||x.form===$('fForm').value)
     &&(TOPICS.size===0||[...TOPICS].every(t=>(x.topics||[]).includes(t))))
     .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   $('count').textContent='民生新闻 '+arr.length+' 条 / 全部 '+N.length+' 条';
-  return arr.map(x=>'<div class="item"><div class="meta"><span class="badge b-'+esc(x.type)+'">'+esc(x.type)+'</span><br>'+esc(x.date)+'<br>'+esc(x.media)+(x.media_level?' <span class="tag">'+esc(x.media_level)+'</span>':'')+'</div><div><a class="t" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a><div class="meta">'+esc(x.column||'')+' · '+esc(x.form)+(x.bucket==='实时抓取'?' · 实时抓取':'')+'</div>'+(x.note?'<div class="desc">'+esc(x.note)+'</div>':'')+'<div>'+(x.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div><button style="font-size:11px;padding:3px 9px;margin-top:6px" onclick="goSimilar('+x._i+')">找相似新闻</button></div></div>').join('')||'<div class="empty">没有匹配的稿件</div>';
+  return arr.map(x=>'<div class="item"><div class="meta"><span class="badge b-'+esc(x.type)+'">'+esc(x.type)+'</span><br>'+esc(x.date)+'<br>'+esc(x.media)+(x.media_level?' <span class="tag">'+esc(x.media_level)+'</span>':'')+'</div><div><a class="t" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a><div class="meta">'+esc(x.column||'')+' · '+esc(x.form)+(x.bucket==='实时抓取'?' · 实时抓取':'')+'</div>'+(x.note?'<div class="desc">'+esc(x.note)+'</div>':'')+'<div>'+(x.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div>'+(hasSimilarBase(x._i)?'<button style="font-size:11px;padding:3px 9px;margin-top:6px" onclick="goSimilar('+x._i+')">找相似新闻</button>':'')+'</div></div>').join('')||'<div class="empty">没有匹配的稿件</div>';
 }
 function hotMatch(x){
   const q=$('q').value.trim().toLowerCase(),pl=$('fPlat').value;
@@ -577,23 +675,27 @@ function hotList(){
 function similarList(){
   const candidates=fillBaseOptions(),cand=candidates.length;
   if(BASE===''){
-    if(!cand){$('count').textContent='相似新闻 · 基准候选 0 条 / 全部 '+N.length+' 条';return '<div class="empty">没有匹配的基准新闻：请调整搜索词或筛选条件。基准来自民生新闻库，不要求上过热搜。</div>';}
-    $('count').textContent='相似新闻 · 基准候选 '+cand+' 条 / 全部 '+N.length+' 条（按日期降序）';
+    if(!cand){$('count').textContent='相似新闻 · 可选基准 0 条 / 全部 '+N.length+' 条';return '<div class="empty">没有符合条件的基准新闻：仅列出有相似新闻的稿件，请调整搜索词或筛选条件。</div>';}
+    $('count').textContent='相似新闻 · 可选基准 '+cand+' 条 / 全部 '+N.length+' 条（仅有相似新闻的稿件，按日期降序）';
     if($('q').value.trim())return '<div class="panel"><b>选择一条基准新闻</b><div class="desc">下列是搜索命中的基准，不是相似结果。选中后查看不同事件的报道。</div>'+candidates.slice(0,12).map(i=>'<div style="margin-top:8px"><button onclick="selectBase('+i+')">'+esc(N[i].date)+' · '+esc(N[i].title)+'</button></div>').join('')+(cand>12?'<div class="desc">仅列前 12 条；完整结果请用上方下拉框。</div>':'')+'</div>';
-    return '<div class="empty">先在上方选择一条基准新闻，或在民生新闻卡片点「找相似新闻」</div>';
+    return '<div class="empty">先在上方选择一条基准新闻（仅列出有相似新闻的稿件）</div>';
   }
   const base=N[parseInt(BASE,10)],recs=S[BASE]||[];
   const arr=recs.slice();
   const ext=((ES[BASE]||[]).map(r=>({r:r,e:E[r.i-N.length]})).filter(x=>x.e));
   const dup=SE[BASE]||[];
+  const low=EL[BASE]||[];
+  const lowHtml=low.length?'<details class="panel note" style="margin-top:16px"><summary>低置信候选 · '+low.length+' 条（证据充分但分数 '+esc(D.external_low_score)+'–'+esc(D.external_main_score)+' 之间，待核）</summary><div class="desc">这些报道与基准共享具体问题类型且有 ≥'+esc(D.external_min_signals)+' 个独立信号，但因所属类型较常见被降权，单独列出供人工判断，不计入主推荐。</div>'+low.map(r=>{const e=E[r.i-N.length];return e?'<div class="desc" style="margin-top:8px"><a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a> · '+esc(e.media)+' · '+esc(e.date)+' · <span style="color:var(--orange)">'+esc(r.s)+' 分 / '+esc(r.sig)+' 个信号</span>'+(r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+'</div>':'';}).join('')+'</details>':'';
   const dupHtml=dup.length?'<details class="panel note" style="margin-top:16px"><summary>同题报道 · '+dup.length+' 篇（同一事件的跟进、评论或转载，不计入相似新闻）</summary>'+dup.map(e=>'<div class="desc" style="margin-top:8px"><a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a> · '+esc(e.media)+(e.date?' · '+esc(e.date):'')+'</div>').join('')+'</details>':'';
   const extHtml=ext.length?'<div class="count" style="margin:18px 2px 8px">库外相似新闻 · '+ext.length+' 条（未入库，内容属性相似）</div>'+ext.map(x=>'<div class="item" style="border-left:3px solid var(--orange)"><div class="meta">'+esc(x.r.s)+' 分<br>'+esc(x.e.date)+'<br>'+esc(x.e.media)+'</div><div><a class="t" href="'+esc(x.e.url)+'" target="_blank" rel="noopener">'+esc(x.e.title)+'</a><div class="meta">'+esc(x.e.form||'')+' · <span style="color:var(--orange)">库外候选</span></div>'+(x.e.note?'<div class="desc">'+esc(x.e.note)+'</div>':'')+'<div class="desc">相似依据：'+(x.r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+(x.r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(x.r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+'</div></div></div>').join(''):'';
-  $('count').textContent='相似新闻：库内 '+arr.length+' 条 · 库外 '+ext.length+' 条'+(dup.length?'｜另有同题报道 '+dup.length+' 篇':'');
-  const noRel=(arr.length===0&&ext.length===0)?'<div class="panel" style="border-left:3px solid var(--orange)"><b>无相关近似新闻</b><div class="desc">当前未找到共享具体问题的不同事件报道。'+(dup.length?'同一事件的报道可在下方展开查看。':'可换一条基准，或定向补充库外候选。')+'</div></div>':'';
+  $('count').textContent='相似新闻：库内 '+arr.length+' 条 · 库外 '+ext.length+' 条'+(low.length?'｜低置信 '+low.length+' 条':'')+(dup.length?'｜同题报道 '+dup.length+' 篇':'');
+  const reasonMap={same_event_only:'当前事件只有同题报道，已在下方折叠展示，不计入相似新闻',no_problem_type:'该稿未识别到具体问题类型，无法判定「同属性、不同事件」',no_candidate:'库内与库外候选池均未匹配到同属性不同事件的报道'};
+  const reason=reasonMap[(D.no_reason||{})[BASE]]||'主推荐与库内均无合格报道';
+  const noRel=(arr.length===0&&ext.length===0)?'<div class="panel" style="border-left:3px solid var(--orange)"><b>无相关近似新闻</b><div class="desc">'+reason+'。'+(low.length?'下方「低置信候选」有 '+low.length+' 条证据充分但分数偏低的报道待核。':'')+(dup.length?'同一事件的报道可在下方展开查看。':'')+'</div></div>':'';
   return '<div class="panel" style="border-left:3px solid var(--teal)"><div class="lbl" style="font-size:11px;color:var(--muted)">基准新闻 · '+esc(base.date)+' · '+esc(base.media)+'</div><a class="t" href="'+esc(base.url)+'" target="_blank" rel="noopener">'+esc(base.title)+'</a><div style="margin-top:6px">'+(base.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div>'+noRel
     +(arr.map(r=>{const n=N[r.i];
       return '<div class="item" style="border-left:3px solid var(--teal)"><div class="meta">'+esc(r.s)+' 分<br>'+esc(n.date)+'<br>'+esc(n.media)+'</div><div><a class="t" href="'+esc(n.url)+'" target="_blank" rel="noopener">'+esc(n.title)+'</a><div class="meta">'+esc(n.form)+' · '+esc(n.column||'')+'</div><div class="desc">相似依据：'+(r.p||[]).map(q=>'<span class="tag" style="background:#fdf1e6;color:var(--orange)">问题·'+esc(q)+'</span>').join('')+(r.g||[]).map(g=>'<span class="tag" style="background:#eaf7f5;color:var(--teal)">概念·'+esc(g)+'</span>').join('')+(r.t||[]).map(t=>'<span class="tag" style="background:#f2f4f8;color:var(--muted)">'+esc(t)+'</span>').join('')+(r.c||[]).map(c=>'<span class="tag" style="background:#f3f0fb;color:var(--teal)">'+esc(c)+'</span>').join('')+'</div><div>'+(n.topics||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div></div></div>';
-    }).join('')||(noRel?'':'<div class="empty">没有达到阈值的库内相似新闻</div>'))+extHtml+dupHtml;
+    }).join('')||(noRel?'':'<div class="empty">没有达到阈值的库内相似新闻</div>'))+extHtml+lowHtml+dupHtml;
 }
 function render(){$('view').innerHTML=VIEW==='news'?newsList():VIEW==='hot'?hotList():similarList();}
 function current(){
@@ -604,6 +706,7 @@ function current(){
   const why=r=>[...(r.p||[]).map(q=>'问题·'+q),...(r.g||[]).map(g=>'概念·'+g),...(r.t||[])].join(' / ');
   (S[BASE]||[]).forEach(r=>{const n=N[r.i];if(n)rows.push({'类型':'库内相似','分数':r.s,'日期':n.date,'媒体':n.media,'标题':n.title,'相似依据':why(r),'链接':n.url});});
   (ES[BASE]||[]).forEach(r=>{const e=E[r.i-N.length];if(e)rows.push({'类型':'库外候选','分数':r.s,'日期':e.date,'媒体':e.media,'标题':e.title,'相似依据':why(r),'链接':e.url});});
+  (EL[BASE]||[]).forEach(r=>{const e=E[r.i-N.length];if(e)rows.push({'类型':'低置信候选','分数':r.s,'日期':e.date,'媒体':e.media,'标题':e.title,'相似依据':why(r),'链接':e.url});});
   (SE[BASE]||[]).forEach(e=>rows.push({'类型':'同题报道','分数':'','日期':e.date,'媒体':e.media,'标题':e.title,'相似依据':'同一事件','链接':e.url}));
   return rows;
 }
